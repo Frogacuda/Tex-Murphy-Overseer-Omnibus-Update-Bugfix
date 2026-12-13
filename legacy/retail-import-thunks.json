@@ -1,0 +1,117 @@
+[
+  {
+    "address": "0x0049767a",
+    "module": "AVIFIL32.dll",
+    "name": "AVIFileInit"
+  },
+  {
+    "address": "0x00497680",
+    "module": "AVIFIL32.dll",
+    "name": "AVIFileExit"
+  },
+  {
+    "address": "0x00497686",
+    "module": "MSVFW32.dll",
+    "name": "DrawDibClose"
+  },
+  {
+    "address": "0x0049768c",
+    "module": "MSVFW32.dll",
+    "name": "DrawDibDraw"
+  },
+  {
+    "address": "0x00497692",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamGetFrame"
+  },
+  {
+    "address": "0x00497698",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamEndStreaming"
+  },
+  {
+    "address": "0x0049769e",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamTimeToSample"
+  },
+  {
+    "address": "0x004976a4",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamBeginStreaming"
+  },
+  {
+    "address": "0x004976aa",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamStart"
+  },
+  {
+    "address": "0x004976b0",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamLength"
+  },
+  {
+    "address": "0x004976b6",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamRead"
+  },
+  {
+    "address": "0x004976bc",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamReadFormat"
+  },
+  {
+    "address": "0x004976c2",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamInfoA"
+  },
+  {
+    "address": "0x004976c8",
+    "module": "AVIFIL32.dll",
+    "name": "AVIFileOpenA"
+  },
+  {
+    "address": "0x004976ce",
+    "module": "MSVFW32.dll",
+    "name": "DrawDibOpen"
+  },
+  {
+    "address": "0x004976d4",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamGetFrameOpen"
+  },
+  {
+    "address": "0x004976da",
+    "module": "AVIFIL32.dll",
+    "name": "AVIFileGetStream"
+  },
+  {
+    "address": "0x004976e0",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamRelease"
+  },
+  {
+    "address": "0x004976e6",
+    "module": "AVIFIL32.dll",
+    "name": "AVIStreamGetFrameClose"
+  },
+  {
+    "address": "0x004976ec",
+    "module": "AVIFIL32.dll",
+    "name": "AVIFileRelease"
+  },
+  {
+    "address": "0x0051c110",
+    "module": "KERNEL32.dll",
+    "name": "RtlUnwind"
+  },
+  {
+    "address": "0x0051c116",
+    "module": "DDRAW.dll",
+    "name": "DirectDrawCreate"
+  },
+  {
+    "address": "0x0051c11c",
+    "module": "DDRAW.dll",
+    "name": "DirectDrawEnumerateA"
+  }
+]

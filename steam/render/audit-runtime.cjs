@@ -1,0 +1,35 @@
+'use strict'
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const {r,opt,sections,raw,bytes,string}=require('./image.cjs').image(
+ fs.readFileSync(process.argv[2] || 'build/Overseer.Current.exe'))
+assert(r(opt+16)>=0x201000)
+assert.equal(bytes.readUInt16LE(opt+70)&0x140,0x140)
+let end=0
+for(const s of sections){
+ assert(s.va>=end,s.name)
+ assert(!(s.flags&0x80000000 && s.flags&0x20000000),s.name)
+ end=s.va+s.length
+}
+const required=new Set('kernel32 user32 gdi32 advapi32 winmm ole32 d3d11 avcodec-61 avformat-61 avutil-59 swresample-5'.split(' ').map(n=>n+'.dll'))
+const seen=new Set()
+for(let p=raw(r(opt+104));r(p+12);p+=20){
+ const dll=string(raw(r(p+12))).toLowerCase()
+ assert(required.has(dll),dll)
+ seen.add(dll)
+ for(let q=raw(r(p));r(q);q+=4){
+  if(r(q)>=0x80000000)continue
+  const name=string(raw(r(q))+2)
+  assert(!/^mci/i.test(name),name)
+  if(r(p+16)<0x200000)assert.notEqual(name,'CoCreateInstance')
+ }
+}
+assert.deepEqual(seen,required)
+for(let v=0x12f248;v<0x12f2c0;v+=4)assert.equal(r(raw(v)),0)
+for(let v=0x12f2c0;v<0x12f338;v+=4)assert(r(raw(v))>=0x401000,v.toString(16))
+for(const v of [0x4ad44c,0x4ad512,0x4e7c5e,0x5012b1,0x502fb4,0x5031b7,0x5038e0,0x436065,0x4371e7,0x496950]){
+ const p=raw(v-0x400000)
+ assert.equal(bytes.readUInt16LE(p),0x25ff,v.toString(16))
+ const target=r(raw(r(p+2)-0x400000))
+ assert(target>=0x601000 && sections.some(s=>s.flags&0x20000000 && target-0x400000>=s.va && target-0x400000<s.va+s.length))
+}
+console.log('Integrated entry points, imports and memory protections checked.',[...seen].join(' '))

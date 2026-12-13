@@ -1,0 +1,2 @@
+# Preserve exact byte content of the VC++ 4.2 recovery tree across checkouts.
+* -text

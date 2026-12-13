@@ -1,0 +1,3026 @@
+[
+  {
+    "file": "ABORT.C",
+    "symbol": "_abort",
+    "va": 5338448,
+    "size": 31,
+    "name": "_abort",
+    "targets": {
+      "__NMSG_WRITE": 5334576,
+      "_raise": 5348352,
+      "__exit": 5310928
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ATOF.C",
+    "symbol": "_atof",
+    "va": 5309888,
+    "size": 96,
+    "name": "_atof",
+    "targets": {
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160,
+      "__fltin": 5331376
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ATOX.C",
+    "symbol": "_atol",
+    "va": 5304624,
+    "size": 164,
+    "name": "_atol",
+    "targets": {
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ATOX.C",
+    "symbol": "_atoi",
+    "va": 5304800,
+    "size": 14,
+    "name": "_atoi",
+    "targets": {
+      "_atol": 5304624
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "AW_CMP.C",
+    "symbol": "___crtCompareStringA",
+    "va": 5355488,
+    "size": 749,
+    "name": "___crtCompareStringA",
+    "targets": {
+      "?f_use@?1??__crtCompareStringA@@9@9": 5601460,
+      "??_C@_01A@?$AA?$AA@": 5391864,
+      "__imp__CompareStringA@24": 5822164,
+      "_strncnt": 5356240,
+      "??_C@_13A@?$AA?$AA?$AA?$AA?$AA?$AH?$AA?$AA@": 5391868,
+      "__imp__CompareStringW@24": 5822160,
+      "___lc_codepage": 5595152,
+      "__imp__GetCPInfo@8": 5822224,
+      "__imp__MultiByteToWideChar@24": 5821956,
+      "_malloc": 5320208,
+      "_free": 5322880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "AW_ENV.C",
+    "symbol": "___crtGetEnvironmentStringsA",
+    "va": 5334048,
+    "size": 396,
+    "name": "___crtGetEnvironmentStringsA",
+    "targets": {
+      "__imp__GetEnvironmentStringsW@0": 5822212,
+      "?f_use@?1??__crtGetEnvironmentStringsA@@9@9": 5597328,
+      "__imp__GetEnvironmentStrings@0": 5822220,
+      "__imp__WideCharToMultiByte@32": 5822112,
+      "_malloc": 5320208,
+      "_free": 5322880,
+      "__imp__FreeEnvironmentStringsW@4": 5822216,
+      "__imp__FreeEnvironmentStringsA@4": 5822192
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "AW_STR.C",
+    "symbol": "___crtGetStringTypeA",
+    "va": 5343360,
+    "size": 291,
+    "name": "___crtGetStringTypeA",
+    "targets": {
+      "?f_use@?1??__crtGetStringTypeA@@9@9": 5600684,
+      "__imp__GetStringTypeA@20": 5822176,
+      "??_C@_01A@?$AA?$AA@": 5391864,
+      "??_C@_13A@?$AA?$AA?$AA?$AA?$AA?$AH?$AA?$AA@": 5391868,
+      "__imp__GetStringTypeW@16": 5822172,
+      "___lc_handle": 5595128,
+      "___lc_codepage": 5595152,
+      "__imp__MultiByteToWideChar@24": 5821956,
+      "_calloc": 5348048,
+      "_free": 5322880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CHDIR.C",
+    "symbol": "__chdir",
+    "va": 5308272,
+    "size": 164,
+    "name": "__chdir",
+    "targets": {
+      "__imp__SetCurrentDirectoryA@4": 5821840,
+      "__imp__GetCurrentDirectoryA@8": 5821908,
+      "__mbctoupper": 5330192,
+      "__imp__SetEnvironmentVariableA@8": 5822000,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "COMMIT.C",
+    "symbol": "__commit",
+    "va": 5343664,
+    "size": 111,
+    "name": "__commit",
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "__get_osfhandle": 5325200,
+      "__imp__FlushFileBuffers@4": 5822084,
+      "__imp__GetLastError@0": 5822036,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRT0DAT.C",
+    "symbol": "__cinit",
+    "va": 5310848,
+    "size": 48,
+    "name": "__cinit",
+    "targets": {
+      "__FPinit": 5594912,
+      "___xi_z": 5431412,
+      "___xi_a": 5431396,
+      "__initterm": 5311136,
+      "___xc_z": 5431392,
+      "___xc_a": 5431296
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRT0DAT.C",
+    "symbol": "_exit",
+    "va": 5310896,
+    "size": 18,
+    "name": "_exit",
+    "targets": {
+      "_doexit": 5310960
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRT0DAT.C",
+    "symbol": "__exit",
+    "va": 5310928,
+    "size": 18,
+    "name": "__exit",
+    "targets": {
+      "_doexit": 5310960
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRT0MSG.C",
+    "symbol": "__FF_MSGBANNER",
+    "va": 5334512,
+    "size": 61,
+    "name": "__FF_MSGBANNER",
+    "targets": {
+      "___error_mode": 5595020,
+      "___app_type": 5595024,
+      "__NMSG_WRITE": 5334576,
+      "__adbgmsg": 5597480
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRT0MSG.C",
+    "symbol": "__NMSG_WRITE",
+    "va": 5334576,
+    "size": 502,
+    "name": "__NMSG_WRITE",
+    "targets": {
+      "_rterrs$S22431": 5597336,
+      "___error_mode": 5595020,
+      "___app_type": 5595024,
+      "__imp__GetModuleFileNameA@12": 5821824,
+      "??_C@_0BH@NNCD@?$DMprogram?5name?5unknown?$DO?$AA@": 5392728,
+      "??_C@_03NAME@?4?4?4?$AA@": 5392724,
+      "_strncpy": 5304256,
+      "??_C@_0BK@DEOK@Runtime?5Error?$CB?6?6Program?3?5?$AA@": 5392696,
+      "??_C@_02JJJH@?6?6?$AA@": 5392692,
+      "??_C@_0CF@JPDF@Microsoft?5Visual?5C?$CL?$CL?5Runtime?5Lib@": 5392652,
+      "___crtMessageBoxA": 5347888,
+      "___pioinfo": 5819760,
+      "__imp__GetStdHandle@4": 5821932,
+      "__imp__WriteFile@20": 5822236
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRTMBOX.C",
+    "symbol": "___crtMessageBoxA",
+    "va": 5347888,
+    "size": 146,
+    "name": "___crtMessageBoxA",
+    "targets": {
+      "?pfnMessageBoxA@?1??__crtMessageBoxA@@9@9": 5601060,
+      "??_C@_0L@HKL@user32?4dll?$AA@": 5393000,
+      "__imp__LoadLibraryA@4": 5822168,
+      "??_C@_0M@PKCK@MessageBoxA?$AA@": 5392988,
+      "__imp__GetProcAddress@8": 5822244,
+      "??_C@_0BA@GILI@GetActiveWindow?$AA@": 5392972,
+      "??_C@_0BD@NJFP@GetLastActivePopup?$AA@": 5392952,
+      "?pfnGetActiveWindow@?1??__crtMessageBoxA@@9@9": 5601064,
+      "?pfnGetLastActivePopup@?1??__crtMessageBoxA@@9@9": 5601068
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "DRIVE.C",
+    "symbol": "__getdrive",
+    "va": 5312880,
+    "size": 64,
+    "name": "__getdrive",
+    "targets": {
+      "__imp__GetCurrentDirectoryA@8": 5821908,
+      "_toupper": 5303568
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "DTOXTIME.C",
+    "symbol": "___loctotime_t",
+    "va": 5320384,
+    "size": 227,
+    "name": "___loctotime_t",
+    "targets": {
+      "__days": 5600576,
+      "___tzset": 5328128,
+      "__timezone": 5596616,
+      "__daylight": 5596620,
+      "__isindst": 5328848,
+      "__dstbias": 5596624
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FCLOSE.C",
+    "symbol": "_fclose",
+    "va": 5304512,
+    "size": 112,
+    "name": "_fclose",
+    "targets": {
+      "__flush": 5323104,
+      "__freebuf": 5322960,
+      "__close": 5305520,
+      "_free": 5322880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FFLUSH.C",
+    "symbol": "_fflush",
+    "va": 5323024,
+    "size": 76,
+    "name": "_fflush",
+    "targets": {
+      "_flsall": 5323232,
+      "__flush": 5323104,
+      "__commit": 5343664
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FFLUSH.C",
+    "symbol": "__flush",
+    "va": 5323104,
+    "size": 100,
+    "name": "__flush",
+    "targets": {
+      "__write": 5326080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FGETS.C",
+    "symbol": "_fgets",
+    "va": 5304992,
+    "size": 100,
+    "name": "_fgets",
+    "targets": {
+      "__filbuf": 5323440
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FINDFILE.C",
+    "symbol": "__findclose",
+    "va": 5302512,
+    "size": 34,
+    "name": "FUN_0050e8f0",
+    "targets": {
+      "__imp__FindClose@4": 5821816,
+      "_errno": 5594932
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FINDFILE.C",
+    "symbol": "___timet_from_ft",
+    "va": 5302560,
+    "size": 137,
+    "name": "___timet_from_ft",
+    "targets": {
+      "__imp__FileTimeToLocalFileTime@8": 5822028,
+      "__imp__FileTimeToSystemTime@8": 5822044,
+      "___loctotime_t": 5320384
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FLENGTH.C",
+    "symbol": "__filelength",
+    "va": 5313088,
+    "size": 138,
+    "name": "__filelength",
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "__lseek": 5325760,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FOPEN.C",
+    "symbol": "__fsopen",
+    "va": 5305104,
+    "size": 37,
+    "name": "__fsopen",
+    "targets": {
+      "__getstream": 5324208,
+      "__openfile": 5323680
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FPRINTF.C",
+    "symbol": "_fprintf",
+    "va": 5305312,
+    "size": 55,
+    "name": "_fprintf",
+    "targets": {
+      "__stbuf": 5324336,
+      "__output": 5316944,
+      "__ftbuf": 5324496
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FPUTS.C",
+    "symbol": "_fputs",
+    "va": 5311872,
+    "size": 82,
+    "name": "_fputs",
+    "targets": {
+      "__stbuf": 5324336,
+      "_fwrite": 5313232,
+      "__ftbuf": 5324496
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FREAD.C",
+    "symbol": "_fread",
+    "va": 5312304,
+    "size": 328,
+    "name": "_fread",
+    "targets": {
+      "__read": 5326640,
+      "__filbuf": 5323440
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FREE.C",
+    "symbol": "_free",
+    "va": 5322880,
+    "size": 79,
+    "name": "_free",
+    "targets": {
+      "___sbh_find_block": 5339744,
+      "___sbh_free_block": 5339840,
+      "__crtheap": 5819748,
+      "__imp__HeapFree@12": 5821944
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FWRITE.C",
+    "symbol": "_fwrite",
+    "va": 5313232,
+    "size": 384,
+    "name": "_fwrite",
+    "targets": {
+      "__flush": 5323104,
+      "__write": 5326080,
+      "__flsbuf": 5316608
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "GETCWD.C",
+    "symbol": "__getcwd",
+    "va": 5310432,
+    "size": 21,
+    "name": "__getcwd",
+    "targets": {
+      "__getdcwd": 5310464
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "GETCWD.C",
+    "symbol": "__validdrive",
+    "va": 5310768,
+    "size": 76,
+    "name": "__validdrive",
+    "targets": {
+      "__imp__GetDriveTypeA@4": 5821884
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "GETENV.C",
+    "symbol": "_getenv",
+    "va": 5344464,
+    "size": 150,
+    "name": "_getenv",
+    "targets": {
+      "__environ": 5594972,
+      "__wenviron": 5594980,
+      "___wtomb_environ": 5350336,
+      "__mbsnbicoll": 5350272
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "GMTIME.C",
+    "symbol": "_gmtime",
+    "va": 5329856,
+    "size": 333,
+    "name": "_gmtime",
+    "targets": {
+      "_tb$S225": 5596808,
+      "__lpdays": 5600520,
+      "__days": 5600576
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "HEAPINIT.C",
+    "symbol": "__heap_init",
+    "va": 5334448,
+    "size": 57,
+    "name": "__heap_init",
+    "targets": {
+      "__imp__HeapCreate@12": 5822156,
+      "__crtheap": 5819748,
+      "___sbh_new_region": 5339056,
+      "__imp__HeapDestroy@4": 5822208
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ISATTY.C",
+    "symbol": "__isatty",
+    "va": 5338560,
+    "size": 42,
+    "name": "__isatty",
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ISCTYPE.C",
+    "symbol": "__isctype",
+    "va": 5322720,
+    "size": 145,
+    "name": "__isctype",
+    "targets": {
+      "__pctype": 5595160,
+      "___crtGetStringTypeA": 5343360
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ISMBBYTE.C",
+    "symbol": "__ismbblead",
+    "va": 5333072,
+    "size": 18,
+    "name": "__ismbblead",
+    "targets": {
+      "_x_ismbbtype": 5333104
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "LOCALTIM.C",
+    "symbol": "_localtime",
+    "va": 5307536,
+    "size": 459,
+    "name": "_localtime",
+    "targets": {
+      "___tzset": 5328128,
+      "__timezone": 5596616,
+      "_gmtime": 5329856,
+      "__daylight": 5596620,
+      "__isindst": 5328848,
+      "__dstbias": 5596624
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "LSEEK.C",
+    "symbol": "__lseek",
+    "va": 5325760,
+    "size": 188,
+    "name": "__lseek",
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "__get_osfhandle": 5325200,
+      "_errno": 5594932,
+      "__imp__SetFilePointer@16": 5822228,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576,
+      "__doserrno": 5594936
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MAKEPATH.C",
+    "symbol": "__makepath",
+    "va": 5309728,
+    "size": 159,
+    "name": "__makepath",
+    "targets": {
+      "__mbsdec": 5331280
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MALLOC.C",
+    "symbol": "_malloc",
+    "va": 5320208,
+    "size": 20,
+    "name": "_malloc",
+    "targets": {
+      "__newmode": 5598432,
+      "__nh_malloc": 5320240
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MALLOC.C",
+    "symbol": "__nh_malloc",
+    "va": 5320240,
+    "size": 74,
+    "name": "__nh_malloc",
+    "targets": {
+      "__heap_alloc": 5320320,
+      "__callnewh": 5339008
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MALLOC.C",
+    "symbol": "__heap_alloc",
+    "va": 5320320,
+    "size": 54,
+    "name": "__heap_alloc",
+    "targets": {
+      "___sbh_threshold": 5600516,
+      "___sbh_alloc_block": 5339920,
+      "__crtheap": 5819748,
+      "__imp__HeapAlloc@12": 5821964
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBCTYPE.C",
+    "symbol": "___initmbctable",
+    "va": 5328112,
+    "size": 11,
+    "name": "___initmbctable",
+    "targets": {
+      "__setmbcp": 5327408
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSCHR.C",
+    "symbol": "__mbschr",
+    "va": 5357280,
+    "size": 141,
+    "name": "__mbschr",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "_strchr": 5303152,
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSDEC.C",
+    "symbol": "__mbsdec",
+    "va": 5331280,
+    "size": 89,
+    "name": "__mbsdec",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSICMP.C",
+    "symbol": "__mbsicmp",
+    "va": 5330336,
+    "size": 292,
+    "name": "__mbsicmp",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "__stricmp": 5305376,
+      "__mbctype": 5596080,
+      "___mbulinfo": 5596352
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSNBCPY.C",
+    "symbol": "__mbsnbcpy",
+    "va": 5327264,
+    "size": 134,
+    "name": "__mbsnbcpy",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "_strncpy": 5304256,
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSNBICO.C",
+    "symbol": "__mbsnbicoll",
+    "va": 5350272,
+    "size": 59,
+    "name": "__mbsnbicoll",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "___mblcid": 5596344,
+      "___crtCompareStringA": 5355488
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSPBRK.C",
+    "symbol": "__mbspbrk",
+    "va": 5330976,
+    "size": 158,
+    "name": "__mbspbrk",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "_strpbrk": 5344672,
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBSRCHR.C",
+    "symbol": "__mbsrchr",
+    "va": 5330640,
+    "size": 110,
+    "name": "__mbsrchr",
+    "targets": {
+      "___mbcodepage": 5596340,
+      "_strrchr": 5344624,
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBTOLWR.C",
+    "symbol": "__mbctolower",
+    "va": 5331136,
+    "size": 141,
+    "name": "__mbctolower",
+    "targets": {
+      "__mbctype": 5596080,
+      "___mbcodepage": 5596340,
+      "___mblcid": 5596344,
+      "___crtLCMapStringA": 5322112
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBTOUPR.C",
+    "symbol": "__mbctoupper",
+    "va": 5330192,
+    "size": 141,
+    "name": "__mbctoupper",
+    "targets": {
+      "__mbctype": 5596080,
+      "___mbcodepage": 5596340,
+      "___mblcid": 5596344,
+      "___crtLCMapStringA": 5322112
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MSIZE.C",
+    "symbol": "__msize",
+    "va": 5320128,
+    "size": 65,
+    "name": "__msize",
+    "targets": {
+      "___sbh_find_block": 5339744,
+      "__crtheap": 5819748,
+      "__imp__HeapSize@12": 5821972
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ONEXIT.C",
+    "symbol": "__onexit",
+    "va": 5301632,
+    "size": 121,
+    "name": "__onexit",
+    "targets": {
+      "___onexitbegin": 5820028,
+      "__msize": 5320128,
+      "___onexitend": 5820024,
+      "_realloc": 5319696
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OPEN.C",
+    "symbol": "__open",
+    "va": 5306096,
+    "size": 26,
+    "name": "__open",
+    "targets": {
+      "__sopen": 5306128
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OSFINFO.C",
+    "symbol": "__alloc_osfhnd",
+    "va": 5324688,
+    "size": 186,
+    "name": "__alloc_osfhnd",
+    "targets": {
+      "___pioinfo": 5819760,
+      "_malloc": 5320208,
+      "__nhandle": 5820016
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OSFINFO.C",
+    "symbol": "__get_osfhandle",
+    "va": 5325200,
+    "size": 67,
+    "name": "__get_osfhandle",
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "PRINTF.C",
+    "symbol": "_printf",
+    "va": 5311808,
+    "size": 61,
+    "name": "_printf",
+    "targets": {
+      "__iob": 5597488,
+      "__stbuf": 5324336,
+      "__output": 5316944,
+      "__ftbuf": 5324496
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "RAND.C",
+    "symbol": "_rand",
+    "va": 5302752,
+    "size": 42,
+    "name": "_rand",
+    "targets": {
+      "_holdrand$S191": 5594880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "REALLOC.C",
+    "symbol": "_realloc",
+    "va": 5319696,
+    "size": 424,
+    "name": "_realloc",
+    "targets": {
+      "_malloc": 5320208,
+      "_free": 5322880,
+      "___sbh_find_block": 5339744,
+      "___sbh_threshold": 5600516,
+      "___sbh_resize_block": 5340944,
+      "___sbh_alloc_block": 5339920,
+      "___sbh_free_block": 5339840,
+      "__crtheap": 5819748,
+      "__imp__HeapAlloc@12": 5821964,
+      "__imp__HeapReAlloc@16": 5821968,
+      "__newmode": 5598432,
+      "__callnewh": 5339008
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SBHEAP.C",
+    "symbol": "___sbh_new_region",
+    "va": 5339056,
+    "size": 368,
+    "name": "___sbh_new_region",
+    "targets": {
+      "___small_block_heap": 5598440,
+      "__imp__VirtualAlloc@16": 5822180,
+      "__crtheap": 5819748,
+      "__imp__HeapAlloc@12": 5821964,
+      "__imp__VirtualFree@12": 5822072,
+      "__imp__HeapFree@12": 5821944
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SBHEAP.C",
+    "symbol": "___sbh_release_region",
+    "va": 5339424,
+    "size": 94,
+    "name": "___sbh_release_region",
+    "targets": {
+      "__imp__VirtualFree@12": 5822072,
+      "___sbh_p_starting_region$S22217": 5600508,
+      "___small_block_heap": 5598440,
+      "__crtheap": 5819748,
+      "__imp__HeapFree@12": 5821944
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SBHEAP.C",
+    "symbol": "___sbh_decommit_pages",
+    "va": 5339520,
+    "size": 215,
+    "name": "___sbh_decommit_pages",
+    "targets": {
+      "___small_block_heap": 5598440,
+      "__imp__VirtualFree@12": 5822072,
+      "___sbh_decommitable_pages$S22218": 5600512,
+      "___sbh_release_region": 5339424
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SBHEAP.C",
+    "symbol": "___sbh_free_block",
+    "va": 5339840,
+    "size": 70,
+    "name": "___sbh_free_block",
+    "targets": {
+      "___sbh_decommitable_pages$S22218": 5600512,
+      "___sbh_decommit_pages": 5339520
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SETMODE.C",
+    "symbol": "__setmode",
+    "va": 5325952,
+    "size": 128,
+    "name": "__setmode",
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "_errno": 5594932
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SPLITPAT.C",
+    "symbol": "__splitpath",
+    "va": 5307184,
+    "size": 349,
+    "name": "__splitpath",
+    "targets": {
+      "__mbsnbcpy": 5327264,
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SPRINTF.C",
+    "symbol": "_sprintf",
+    "va": 5301344,
+    "size": 103,
+    "name": "_sprintf",
+    "targets": {
+      "__output": 5316944,
+      "__flsbuf": 5316608
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STAT.C",
+    "symbol": "___dtoxmode",
+    "va": 5308448,
+    "size": 212,
+    "name": "___dtoxmode",
+    "targets": {
+      "__mbsrchr": 5330640,
+      "??_C@_04NFOM@?4exe?$AA@": 5391452,
+      "__mbsicmp": 5330336,
+      "??_C@_04LFKF@?4cmd?$AA@": 5391444,
+      "??_C@_04KBDN@?4bat?$AA@": 5391436,
+      "??_C@_04GGNP@?4com?$AA@": 5391428
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STAT.C",
+    "symbol": "__stat",
+    "va": 5308672,
+    "size": 923,
+    "name": "__stat",
+    "targets": {
+      "??_C@_02DIIM@?$DP?$CK?$AA@": 5391464,
+      "__mbspbrk": 5330976,
+      "_errno": 5594932,
+      "__doserrno": 5594936,
+      "__mbctolower": 5331136,
+      "__getdrive": 5312880,
+      "__imp__FindFirstFileA@8": 5821912,
+      "??_C@_03MNBA@?4?1?2?$AA@": 5391460,
+      "__fullpath": 5330752,
+      "_IsRootUNCName": 5309600,
+      "__imp__GetDriveTypeA@4": 5821884,
+      "___loctotime_t": 5320384,
+      "__imp__FileTimeToLocalFileTime@8": 5822028,
+      "__imp__FileTimeToSystemTime@8": 5822044,
+      "__imp__FindClose@4": 5821816,
+      "___dtoxmode": 5308448,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STDARGV.C",
+    "symbol": "__setargv",
+    "va": 5333408,
+    "size": 155,
+    "name": "__setargv",
+    "targets": {
+      "?_pgmname@?1??_setargv@@9@9": 5815312,
+      "__imp__GetModuleFileNameA@12": 5821824,
+      "__acmdln": 5820020,
+      "__pgmptr": 5594988,
+      "_parse_cmdline": 5333568,
+      "_malloc": 5320208,
+      "__amsg_exit": 5311760,
+      "___argv": 5594964,
+      "___argc": 5594960
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STDENVP.C",
+    "symbol": "__setenvp",
+    "va": 5333168,
+    "size": 229,
+    "name": "__setenvp",
+    "targets": {
+      "__aenvptr": 5595008,
+      "_malloc": 5320208,
+      "__environ": 5594972,
+      "__amsg_exit": 5311760,
+      "_free": 5322880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STREAM.C",
+    "symbol": "__getstream",
+    "va": 5324208,
+    "size": 126,
+    "name": "__getstream",
+    "targets": {
+      "__nstream": 5819744,
+      "___piob": 5815632,
+      "_malloc": 5320208
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STRTOK.C",
+    "symbol": "_strtok",
+    "va": 5304032,
+    "size": 213,
+    "name": "_strtok",
+    "targets": {
+      "?nextoken@?1??strtok@@9@9": 5815048
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STRUPR.C",
+    "symbol": "__strupr",
+    "va": 5357968,
+    "size": 187,
+    "name": "__strupr",
+    "targets": {
+      "___lc_handle": 5595128,
+      "___crtLCMapStringA": 5322112,
+      "_malloc": 5320208,
+      "_free": 5322880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "TIME.C",
+    "symbol": "_time",
+    "va": 5308000,
+    "size": 257,
+    "name": "_time",
+    "targets": {
+      "__imp__GetLocalTime@4": 5822004,
+      "__imp__GetSystemTime@4": 5822020,
+      "_gmt_cache$S22329": 5815064,
+      "_dstflag_cache$S22330": 5815056,
+      "__imp__GetTimeZoneInformation@4": 5822012,
+      "___loctotime_t": 5320384
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "TOLOWER.C",
+    "symbol": "_tolower",
+    "va": 5312640,
+    "size": 229,
+    "name": "_tolower",
+    "targets": {
+      "___lc_handle": 5595128,
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160,
+      "___crtLCMapStringA": 5322112
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "TOUPPER.C",
+    "symbol": "_toupper",
+    "va": 5303568,
+    "size": 229,
+    "name": "_toupper",
+    "targets": {
+      "___lc_handle": 5595128,
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160,
+      "___crtLCMapStringA": 5322112
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "TZSET.C",
+    "symbol": "___tzset",
+    "va": 5328128,
+    "size": 21,
+    "name": "___tzset",
+    "targets": {
+      "?first_time@?1??__tzset@@9@9": 5596804,
+      "__tzset": 5328160
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "TZSET.C",
+    "symbol": "__tzset",
+    "va": 5328160,
+    "size": 679,
+    "name": "__tzset",
+    "targets": {
+      "_tzapiused$S22334": 5815088,
+      "_dstend$S22339": 5596792,
+      "??_C@_02JHIA@TZ?$AA@": 5391936,
+      "_dststart$S22338": 5596776,
+      "_getenv": 5344464,
+      "_tzinfo$S22335": 5815096,
+      "__imp__GetTimeZoneInformation@4": 5822012,
+      "__timezone": 5596616,
+      "__daylight": 5596620,
+      "__dstbias": 5596624,
+      "__tzname": 5596760,
+      "_wcstombs": 5343776,
+      "_lastTZ$S22333": 5596768,
+      "_free": 5322880,
+      "_malloc": 5320208,
+      "_strncpy": 5304256,
+      "_atol": 5304624
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WCSLEN.C",
+    "symbol": "_wcslen",
+    "va": 5312272,
+    "size": 24,
+    "name": "FUN_00510f10",
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "WCTOMB.C",
+    "symbol": "_wctomb",
+    "va": 5338608,
+    "size": 146,
+    "name": "_wctomb",
+    "targets": {
+      "___lc_handle": 5595128,
+      "_errno": 5594932,
+      "___mb_cur_max": 5595684,
+      "___lc_codepage": 5595152,
+      "__imp__WideCharToMultiByte@32": 5822112
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WTOMBENV.C",
+    "symbol": "___wtomb_environ",
+    "va": 5350336,
+    "size": 138,
+    "name": "___wtomb_environ",
+    "targets": {
+      "__wenviron": 5594980,
+      "__imp__WideCharToMultiByte@32": 5822112,
+      "_malloc": 5320208,
+      "___crtsetenv": 5356288
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "XTOA.C",
+    "symbol": "__itoa",
+    "va": 5358160,
+    "size": 60,
+    "name": "__itoa",
+    "targets": {
+      "_xtoa": 5358224
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_CTYPE.C",
+    "symbol": "_isalpha",
+    "va": 5303808,
+    "size": 50,
+    "name": "_isalpha",
+    "targets": {
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_CTYPE.C",
+    "symbol": "_isdigit",
+    "va": 5303872,
+    "size": 45,
+    "name": "_isdigit",
+    "targets": {
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_CTYPE.C",
+    "symbol": "_isspace",
+    "va": 5303920,
+    "size": 45,
+    "name": "_isspace",
+    "targets": {
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_CTYPE.C",
+    "symbol": "_isalnum",
+    "va": 5303968,
+    "size": 50,
+    "name": "_isalnum",
+    "targets": {
+      "___mb_cur_max": 5595684,
+      "__isctype": 5322720,
+      "__pctype": 5595160
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_FILBUF.C",
+    "symbol": "__filbuf",
+    "va": 5323440,
+    "size": 240,
+    "name": "__filbuf",
+    "targets": {
+      "__getbuf": 5338480,
+      "__read": 5326640,
+      "___badioinfo": 5596064,
+      "___pioinfo": 5819760
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_FLSBUF.C",
+    "symbol": "__flsbuf",
+    "va": 5316608,
+    "size": 328,
+    "name": "__flsbuf",
+    "targets": {
+      "__iob": 5597488,
+      "__isatty": 5338560,
+      "__getbuf": 5338480,
+      "__write": 5326080,
+      "___badioinfo": 5596064,
+      "___pioinfo": 5819760,
+      "__lseek": 5325760
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_FPTOSTR.C",
+    "symbol": "__fptostr",
+    "va": 5342912,
+    "size": 129,
+    "name": "__fptostr",
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "_FREEBUF.C",
+    "symbol": "__freebuf",
+    "va": 5322960,
+    "size": 57,
+    "name": "__freebuf",
+    "targets": {
+      "_free": 5322880
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_GETBUF.C",
+    "symbol": "__getbuf",
+    "va": 5338480,
+    "size": 75,
+    "name": "__getbuf",
+    "targets": {
+      "__cflush": 5598128,
+      "_malloc": 5320208
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_SFTBUF.C",
+    "symbol": "__stbuf",
+    "va": 5324336,
+    "size": 146,
+    "name": "__stbuf",
+    "targets": {
+      "__isatty": 5338560,
+      "__iob": 5597488,
+      "__cflush": 5598128,
+      "__stdbuf": 5595696,
+      "_malloc": 5320208
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_SFTBUF.C",
+    "symbol": "__ftbuf",
+    "va": 5324496,
+    "size": 73,
+    "name": "__ftbuf",
+    "targets": {
+      "__flush": 5323104
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "CRT0DAT.C",
+    "symbol": "__initterm",
+    "va": 5311136,
+    "size": 32,
+    "name": "__initterm",
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "FFLUSH.C",
+    "symbol": "_flsall",
+    "va": 5323232,
+    "size": 137,
+    "name": "flsall",
+    "storage": 3,
+    "targets": {
+      "__nstream": 5819744,
+      "___piob": 5815632,
+      "_fflush": 5323024
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FINDFILE.C",
+    "symbol": "__findnext",
+    "va": 5302192,
+    "size": 309,
+    "name": "__findnext",
+    "storage": 2,
+    "targets": {
+      "__imp__FindNextFileA@8": 5821812,
+      "__imp__GetLastError@0": 5822036,
+      "_errno": 5594932,
+      "___timet_from_ft": 5302560
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ISMBBYTE.C",
+    "symbol": "_x_ismbbtype",
+    "va": 5333104,
+    "size": 58,
+    "name": "x_ismbbtype",
+    "storage": 3,
+    "targets": {
+      "__mbctype": 5596080,
+      "__ctype": 5595168
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBCTYPE.C",
+    "symbol": "_getSystemCP",
+    "va": 5327888,
+    "size": 77,
+    "name": "getSystemCP",
+    "storage": 3,
+    "targets": {
+      "_fSystemSet$S22366": 5596364,
+      "__imp__GetOEMCP@0": 5822204,
+      "__imp__GetACP@0": 5822232,
+      "___lc_codepage": 5595152
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MBCTYPE.C",
+    "symbol": "_CPtoLCID",
+    "va": 5327968,
+    "size": 95,
+    "name": "_CPtoLCID",
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "MBCTYPE.C",
+    "symbol": "_setSBCS",
+    "va": 5328064,
+    "size": 44,
+    "name": "setSBCS",
+    "storage": 3,
+    "targets": {
+      "__mbctype": 5596080,
+      "___mbulinfo": 5596352,
+      "___mbcodepage": 5596340,
+      "___mblcid": 5596344
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OPEN.C",
+    "symbol": "__sopen",
+    "va": 5306128,
+    "size": 1045,
+    "name": "__sopen",
+    "storage": 2,
+    "targets": {
+      "__fmode": 5596072,
+      "_errno": 5594932,
+      "__doserrno": 5594936,
+      "__umaskval": 5594940,
+      "__alloc_osfhnd": 5324688,
+      "__imp__CreateFileA@28": 5822016,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576,
+      "__imp__GetFileType@4": 5822032,
+      "__imp__CloseHandle@4": 5822080,
+      "__set_osfhnd": 5324880,
+      "___pioinfo": 5819760,
+      "__lseek": 5325760,
+      "__close": 5305520,
+      "__read": 5326640,
+      "__chsize": 5305728
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "__output",
+    "va": 5316944,
+    "size": 2466,
+    "name": "__output",
+    "storage": 2,
+    "targets": {
+      "___lookuptable": 5391688,
+      "_get_int_arg": 5319632,
+      "__pctype": 5595160,
+      "_write_char": 5319424,
+      "_get_short_arg": 5319680,
+      "_wctomb": 5338608,
+      "___wnullstring": 5595076,
+      "___nullstring": 5595072,
+      "_get_int64_arg": 5319648,
+      "__aullrem": 5338880,
+      "__aulldiv": 5338768,
+      "__cfltcvt_tab": 5595080,
+      "_write_multi_char": 5319504,
+      "_write_string": 5319568
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "_write_char",
+    "va": 5319424,
+    "size": 65,
+    "name": "write_char",
+    "storage": 3,
+    "targets": {
+      "__flsbuf": 5316608
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "_write_multi_char",
+    "va": 5319504,
+    "size": 49,
+    "name": "write_multi_char",
+    "storage": 3,
+    "targets": {
+      "_write_char": 5319424
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "_write_string",
+    "va": 5319568,
+    "size": 55,
+    "name": "write_string",
+    "storage": 3,
+    "targets": {
+      "_write_char": 5319424
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "SETENV.C",
+    "symbol": "_findenv",
+    "va": 5356880,
+    "size": 92,
+    "name": "findenv",
+    "storage": 3,
+    "targets": {
+      "__environ": 5594972,
+      "__mbsnbicoll": 5350272
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "STDARGV.C",
+    "symbol": "_parse_cmdline",
+    "va": 5333568,
+    "size": 466,
+    "name": "parse_cmdline",
+    "storage": 3,
+    "targets": {
+      "__mbctype": 5596080
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WCSTOMBS.C",
+    "symbol": "_wcsncnt",
+    "va": 5344400,
+    "size": 49,
+    "name": "wcsncnt",
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "WINCRT0.C",
+    "symbol": "_WinMainCRTStartup",
+    "va": 5311344,
+    "size": 404,
+    "name": "entry",
+    "storage": 2,
+    "targets": {
+      "__except_list": 0,
+      "$T22456": 5391504,
+      "__except_handler3": 5332280,
+      "__imp__GetVersion@0": 5822148,
+      "__osver": 5594944,
+      "__winminor": 5594956,
+      "__winmajor": 5594952,
+      "__winver": 5594948,
+      "__heap_init": 5334448,
+      "__amsg_exit": 5311760,
+      "__ioinit": 5325280,
+      "___initmbctable": 5328112,
+      "__imp__GetCommandLineA@0": 5821984,
+      "__acmdln": 5820020,
+      "___crtGetEnvironmentStringsA": 5334048,
+      "__aenvptr": 5595008,
+      "_exit": 5310896,
+      "__setargv": 5333408,
+      "__setenvp": 5333168,
+      "__cinit": 5310848,
+      "__ismbblead": 5333072,
+      "__imp__GetStartupInfoA@4": 5821976,
+      "__imp__GetModuleHandleA@4": 5821880,
+      "_WinMain@16": 4566801,
+      "__XcptFilter": 5332672,
+      "__exit": 5310928
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WINSIG.C",
+    "symbol": "_raise",
+    "va": 5348352,
+    "size": 393,
+    "name": "_raise",
+    "storage": 2,
+    "targets": {
+      "_ctrlc_action$S22245": 5601076,
+      "_siglookup": 5348752,
+      "_term_action$S22248": 5601088,
+      "_ctrlbreak_action$S22246": 5601080,
+      "_abort_action$S22247": 5601084,
+      "__exit": 5310928,
+      "__pxcptinfoptrs": 5597320,
+      "__fpecode": 5597316,
+      "__Num_FPE": 5597308,
+      "__First_FPE_Indx": 5597304,
+      "__XcptActTab": 5597184
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WINSIG.C",
+    "symbol": "_siglookup",
+    "va": 5348752,
+    "size": 49,
+    "name": "siglookup",
+    "storage": 3,
+    "targets": {
+      "__XcptActTab": 5597184,
+      "__XcptActTabCount": 5597312
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WINXFLTR.C",
+    "symbol": "__XcptFilter",
+    "va": 5332672,
+    "size": 351,
+    "name": "__XcptFilter",
+    "storage": 2,
+    "targets": {
+      "_xcptlookup": 5333024,
+      "__pxcptinfoptrs": 5597320,
+      "__Num_FPE": 5597308,
+      "__First_FPE_Indx": 5597304,
+      "__XcptActTab": 5597184,
+      "__fpecode": 5597316,
+      "__imp__UnhandledExceptionFilter@4": 5822200
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WINXFLTR.C",
+    "symbol": "_xcptlookup",
+    "va": 5333024,
+    "size": 47,
+    "name": "_xcptlookup",
+    "storage": 3,
+    "targets": {
+      "__XcptActTab": 5597184,
+      "__XcptActTabCount": 5597312
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "WSETENV.C",
+    "symbol": "_copy_environ",
+    "va": 5356976,
+    "size": 116,
+    "name": "copy_environ",
+    "storage": 3,
+    "targets": {
+      "_malloc": 5320208,
+      "__amsg_exit": 5311760,
+      "__wcsdup": 5357424
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "_OPEN.C",
+    "symbol": "__openfile",
+    "va": 5323680,
+    "size": 526,
+    "name": "__openfile",
+    "storage": 2,
+    "targets": {
+      "__commode": 5600688,
+      "__sopen": 5306128,
+      "__cflush": 5598128
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "INTEL/STRDUP.ASM",
+    "symbol": "__strdup",
+    "va": 5357424,
+    "size": 38,
+    "name": "__strdup",
+    "storage": 2,
+    "targets": {
+      "_strlen": 5357472,
+      "_malloc": 5320208,
+      "_strcpy": 5357600
+    },
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/MEMCHR.ASM",
+    "symbol": "_memchr",
+    "va": 5301456,
+    "size": 165,
+    "name": "_memchr",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/STRLEN.ASM",
+    "symbol": "_strlen",
+    "va": 5357472,
+    "size": 123,
+    "name": "_strlen",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/STRNCMP.ASM",
+    "symbol": "_strncmp",
+    "va": 5303504,
+    "size": 56,
+    "name": "_strncmp",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/STRNCPY.ASM",
+    "symbol": "_strncpy",
+    "va": 5304256,
+    "size": 254,
+    "name": "_strncpy",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/STRRCHR.ASM",
+    "symbol": "_strrchr",
+    "va": 5344624,
+    "size": 39,
+    "name": "_strrchr",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/ULLDIV.ASM",
+    "symbol": "__aulldiv",
+    "va": 5338768,
+    "size": 104,
+    "name": "__aulldiv",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/ULLREM.ASM",
+    "symbol": "__aullrem",
+    "va": 5338880,
+    "size": 117,
+    "name": "__aullrem",
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "ONEXIT.C",
+    "symbol": "_atexit",
+    "va": 5301760,
+    "size": 19,
+    "storage": 2,
+    "targets": {
+      "__onexit": 5301632
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "AW_CMP.C",
+    "symbol": "_strncnt",
+    "va": 5356240,
+    "size": 44,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "_get_int_arg",
+    "va": 5319632,
+    "size": 15,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "_get_int64_arg",
+    "va": 5319648,
+    "size": 21,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "OUTPUT.C",
+    "symbol": "_get_short_arg",
+    "va": 5319680,
+    "size": 16,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "STAT.C",
+    "symbol": "_IsRootUNCName",
+    "va": 5309600,
+    "size": 113,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "WINCRT0.C",
+    "symbol": "__amsg_exit",
+    "va": 5311760,
+    "size": 42,
+    "storage": 2,
+    "targets": {
+      "___error_mode": 5595020,
+      "__FF_MSGBANNER": 5334512,
+      "__NMSG_WRITE": 5334576,
+      "__aexit_rtn": 5595016
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "AW_MAP.C",
+    "symbol": "_strncnt",
+    "va": 5322672,
+    "size": 44,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "CHMOD.C",
+    "symbol": "__chmod",
+    "va": 5311248,
+    "size": 92,
+    "storage": 2,
+    "targets": {
+      "__imp__GetFileAttributesA@4": 5821980,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576,
+      "__imp__SetFileAttributesA@8": 5821996
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "FOPEN.C",
+    "symbol": "_fopen",
+    "va": 5305152,
+    "size": 21,
+    "storage": 2,
+    "targets": {
+      "__fsopen": 5305104
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "LCNVINIT.C",
+    "symbol": "___lconv_init",
+    "va": 5332224,
+    "size": 46,
+    "storage": 2,
+    "targets": {
+      "___lconv_c": 5601008
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "MKDIR.C",
+    "symbol": "__mkdir",
+    "va": 5310368,
+    "size": 50,
+    "storage": 2,
+    "targets": {
+      "__imp__CreateDirectoryA@8": 5822008,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ONEXIT.C",
+    "symbol": "___onexitinit",
+    "va": 5301792,
+    "size": 54,
+    "storage": 2,
+    "targets": {
+      "_malloc": 5320208,
+      "___onexitbegin": 5820028,
+      "__amsg_exit": 5311760,
+      "___onexitend": 5820024
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "XTOA.C",
+    "symbol": "_xtoa",
+    "va": 5358224,
+    "size": 96,
+    "storage": 3,
+    "targets": {},
+    "mode": "O2"
+  },
+  {
+    "file": "_FILE.C",
+    "symbol": "___initstdio",
+    "va": 5335088,
+    "size": 193,
+    "storage": 2,
+    "targets": {
+      "__nstream": 5819744,
+      "_calloc": 5348048,
+      "___piob": 5815632,
+      "__amsg_exit": 5311760,
+      "__iob": 5597488,
+      "___pioinfo": 5819760
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "ACCESS.C",
+    "symbol": "__access",
+    "va": 5358320,
+    "size": 77,
+    "storage": 2,
+    "targets": {
+      "__imp__GetFileAttributesA@4": 5821980,
+      "__imp__GetLastError@0": 5822036,
+      "__dosmaperr": 5324576,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "O2"
+  },
+  {
+    "file": "AW_MAP.C",
+    "symbol": "___crtLCMapStringA",
+    "va": 5322112,
+    "size": 555,
+    "storage": 2,
+    "targets": {
+      "?f_use@?1??__crtLCMapStringA@@9@9": 5595120,
+      "__imp__LCMapStringA@24": 5821952,
+      "??_C@_01A@?$AA?$AA@": 5391864,
+      "??_C@_13A@?$AA?$AA?$AA?$AA?$AA?$AH?$AA?$AA@": 5391868,
+      "__imp__LCMapStringW@24": 5821960,
+      "_strncnt": 5322672,
+      "___lc_codepage": 5595152,
+      "__imp__MultiByteToWideChar@24": 5821956,
+      "_malloc": 5320208,
+      "_free": 5322880,
+      "__imp__WideCharToMultiByte@32": 5822112
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "CLOSE.C",
+    "symbol": "__close",
+    "va": 5305520,
+    "size": 199,
+    "storage": 2,
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "__get_osfhandle": 5325200,
+      "__imp__CloseHandle@4": 5822080,
+      "__imp__GetLastError@0": 5822036,
+      "__free_osfhnd": 5325056,
+      "__dosmaperr": 5324576,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "CRT0DAT.C",
+    "symbol": "_doexit",
+    "va": 5310960,
+    "size": 163,
+    "storage": 3,
+    "targets": {
+      "__C_Exit_Done": 5595004,
+      "__imp__GetCurrentProcess@0": 5821872,
+      "__imp__TerminateProcess@8": 5821988,
+      "__C_Termination_Done": 5595000,
+      "__exitflag": 5594996,
+      "___onexitbegin": 5820028,
+      "___onexitend": 5820024,
+      "___xp_z": 5431424,
+      "___xp_a": 5431416,
+      "__initterm": 5311136,
+      "___xt_z": 5431432,
+      "___xt_a": 5431428,
+      "__imp__ExitProcess@4": 5821892
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "IOINIT.C",
+    "symbol": "__ioinit",
+    "va": 5325280,
+    "size": 472,
+    "storage": 2,
+    "targets": {
+      "_malloc": 5320208,
+      "__amsg_exit": 5311760,
+      "___pioinfo": 5819760,
+      "__nhandle": 5820016,
+      "__imp__GetStartupInfoA@4": 5821976,
+      "__imp__GetFileType@4": 5822032,
+      "__imp__GetStdHandle@4": 5821932,
+      "__imp__SetHandleCount@4": 5821948
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "MBCTYPE.C",
+    "symbol": "__setmbcp",
+    "va": 5327408,
+    "size": 475,
+    "storage": 2,
+    "targets": {
+      "_getSystemCP": 5327888,
+      "___mbcodepage": 5596340,
+      "_setSBCS": 5328064,
+      "___rgcode_page_info$S22326": 5596376,
+      "__imp__GetCPInfo@8": 5822224,
+      "__mbctype": 5596080,
+      "_CPtoLCID": 5327968,
+      "___rgctypeflag$S22325": 5596368,
+      "___mblcid": 5596344,
+      "___mbulinfo": 5596352,
+      "_fSystemSet$S22324": 5596364
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "OSFINFO.C",
+    "symbol": "__set_osfhnd",
+    "va": 5324880,
+    "size": 163,
+    "storage": 2,
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "___app_type": 5595024,
+      "__imp__SetStdHandle@8": 5821940,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "OSFINFO.C",
+    "symbol": "__free_osfhnd",
+    "va": 5325056,
+    "size": 144,
+    "storage": 2,
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "___app_type": 5595024,
+      "__imp__SetStdHandle@8": 5821940,
+      "_errno": 5594932,
+      "__doserrno": 5594936
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "READ.C",
+    "symbol": "__read",
+    "va": 5326640,
+    "size": 611,
+    "storage": 2,
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "__imp__ReadFile@20": 5822240,
+      "__imp__GetLastError@0": 5822036,
+      "__doserrno": 5594936,
+      "_errno": 5594932,
+      "__dosmaperr": 5324576,
+      "__lseek": 5325760
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "SBHEAP.C",
+    "symbol": "___sbh_alloc_block_from_page",
+    "va": 5340560,
+    "size": 380,
+    "storage": 2,
+    "targets": {},
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "SBHEAP.C",
+    "symbol": "___sbh_resize_block",
+    "va": 5340944,
+    "size": 200,
+    "storage": 2,
+    "targets": {},
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "TZSET.C",
+    "symbol": "__isindst",
+    "va": 5328848,
+    "size": 603,
+    "storage": 2,
+    "targets": {
+      "__daylight": 5596620,
+      "_dststart$S22296": 5596776,
+      "_dstend$S22297": 5596792,
+      "_tzapiused$S22292": 5815088,
+      "_tzinfo$S22293": 5815096,
+      "_cvtdate": 5329456
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "WCSTOMBS.C",
+    "symbol": "_wcstombs",
+    "va": 5343776,
+    "size": 613,
+    "storage": 2,
+    "targets": {
+      "___lc_handle": 5595128,
+      "___mb_cur_max": 5595684,
+      "_wcsncnt": 5344400,
+      "___lc_codepage": 5595152,
+      "__imp__WideCharToMultiByte@32": 5822112,
+      "_errno": 5594932,
+      "__imp__GetLastError@0": 5822036,
+      "_wcslen": 5312272
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "WRITE.C",
+    "symbol": "__write",
+    "va": 5326080,
+    "size": 555,
+    "storage": 2,
+    "targets": {
+      "__nhandle": 5820016,
+      "___pioinfo": 5819760,
+      "__lseek": 5325760,
+      "__imp__WriteFile@20": 5822236,
+      "__imp__GetLastError@0": 5822036,
+      "_errno": 5594932,
+      "__doserrno": 5594936,
+      "__dosmaperr": 5324576
+    },
+    "mode": "NoIntrinsic"
+  },
+  {
+    "file": "FINDFILE.C",
+    "symbol": "__findfirst",
+    "va": 5301856,
+    "size": 321,
+    "storage": 2,
+    "targets": {
+      "__imp__FindFirstFileA@8": 5821912,
+      "__imp__GetLastError@0": 5822036,
+      "_errno": 5594932,
+      "___timet_from_ft": 5302560
+    },
+    "mode": "NoMBCS"
+  },
+  {
+    "file": "GETCWD.C",
+    "symbol": "__getdcwd",
+    "va": 5310464,
+    "size": 302,
+    "storage": 2,
+    "targets": {
+      "__validdrive": 5310768,
+      "__doserrno": 5594936,
+      "_errno": 5594932,
+      "__imp__GetFullPathNameA@16": 5821992,
+      "__imp__GetCurrentDirectoryA@8": 5821908,
+      "_malloc": 5320208
+    },
+    "mode": "NoMBCS"
+  },
+  {
+    "va": 5300328,
+    "size": 32,
+    "symbol": "globalUnwind",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "rtlUnwindThunk": 5357840
+    }
+  },
+  {
+    "va": 5300498,
+    "size": 35,
+    "symbol": "abnormalTermination",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "unwindHandler": 5300360
+    }
+  },
+  {
+    "va": 5300542,
+    "size": 24,
+    "symbol": "notifyDebuggerFrame",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "unwindDebugRecord": 5594856
+    }
+  },
+  {
+    "va": 5300576,
+    "size": 46,
+    "symbol": "resumeExceptionContinuation",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5303340,
+    "size": 39,
+    "symbol": "floatToLongLong",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5331584,
+    "size": 62,
+    "symbol": "dispatchIntrinsicPair",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "legacyMathMode": 5601072,
+      "classifyMathOperandPair": 5346711,
+      "mathResultPending": 5815304,
+      "finishMathResult": 5331765
+    }
+  },
+  {
+    "va": 5331646,
+    "size": 54,
+    "symbol": "dispatchIntrinsicSingle",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "legacyMathMode": 5601072,
+      "classifySingleMathOperand": 5346608,
+      "mathResultPending": 5815304,
+      "finishMathResult": 5331765
+    }
+  },
+  {
+    "va": 5331700,
+    "size": 58,
+    "symbol": "dispatchCdeclPair",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "loadMathDouble": 5332113,
+      "classifyMathOperandPair": 5346711,
+      "finishCdeclMathResult": 5331758
+    }
+  },
+  {
+    "va": 5332069,
+    "size": 44,
+    "symbol": "dispatchCdeclSingle",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "loadMathDouble": 5332113,
+      "classifySingleMathOperand": 5346608,
+      "finishCdeclMathResult": 5331758
+    }
+  },
+  {
+    "va": 5332113,
+    "size": 60,
+    "symbol": "loadMathDouble",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5332469,
+    "size": 27,
+    "symbol": "unwindMathFrame",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "localUnwind": 5300394
+    }
+  },
+  {
+    "va": 5332556,
+    "size": 48,
+    "symbol": "prepareInverseTrig",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "binaryMathDomainError": 5347030
+    }
+  },
+  {
+    "va": 5332604,
+    "size": 9,
+    "symbol": "acosZero",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "extendedHalfPi": 5600714
+    }
+  },
+  {
+    "va": 5346608,
+    "size": 103,
+    "symbol": "classifySingleMathOperand",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "classificationOffsets": 5600733
+    }
+  },
+  {
+    "va": 5346711,
+    "size": 140,
+    "symbol": "classifyMathOperandPair",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "classificationOffsets": 5600733
+    }
+  },
+  {
+    "va": 5347030,
+    "size": 29,
+    "symbol": "binaryMathDomainError",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "indefiniteResult": 5600704
+    }
+  },
+  {
+    "va": 5347059,
+    "size": 7,
+    "symbol": "applyMathSign",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5347777,
+    "size": 52,
+    "symbol": "classifyIntegerParity",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "oneHalf": 5600802
+    }
+  },
+  {
+    "va": 5300394,
+    "size": 104,
+    "symbol": "localUnwind",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "unwindHandler": 5300360,
+      "notifyDebuggerFrame": 5300542
+    }
+  },
+  {
+    "va": 5300784,
+    "size": 60,
+    "symbol": "cxxFrameHandler",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress511450": 5313616
+    }
+  },
+  {
+    "va": 5316272,
+    "size": 72,
+    "symbol": "callSettingFrame",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress50e135": 5300533
+    }
+  },
+  {
+    "va": 5331765,
+    "size": 304,
+    "symbol": "finalizeX87Result",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress555f18": 5594904,
+      "runtimeAddress58bc00": 5815296,
+      "runtimeAddress58bc06": 5815302,
+      "runtimeAddress524668": 5391976,
+      "runtimeAddress524658": 5391960,
+      "runtimeAddress524678": 5391992,
+      "runtimeAddress524660": 5391968,
+      "runtimeAddress524650": 5391952,
+      "runtimeAddress524670": 5391984,
+      "mathResultPending": 5815304,
+      "runtimeAddress519700": 5347072
+    }
+  },
+  {
+    "va": 5302704,
+    "size": 47,
+    "symbol": "__chkstk",
+    "file": "INTEL/CHKSTK.ASM",
+    "mode": "MASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5323376,
+    "size": 52,
+    "symbol": "__allmul",
+    "file": "INTEL/LLMUL.ASM",
+    "mode": "MASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5332280,
+    "size": 189,
+    "symbol": "exceptHandler3",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress50e068": 5300328,
+      "localUnwind": 5300394,
+      "runtimeAddress50e13e": 5300542
+    }
+  },
+  {
+    "va": 5300360,
+    "size": 34,
+    "symbol": "unwindCollisionHandler",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5300960,
+    "size": 41,
+    "symbol": "catchGuardHandler",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress511450": 5313616
+    }
+  },
+  {
+    "va": 5332524,
+    "size": 32,
+    "symbol": "atan2Finite",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5346882,
+    "size": 43,
+    "symbol": "classifyUnaryNaN",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress5575d4": 5600724
+    }
+  },
+  {
+    "va": 5346925,
+    "size": 42,
+    "symbol": "propagateBinaryNaN",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5346967,
+    "size": 63,
+    "symbol": "propagateTwoNaNs",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "va": 5332613,
+    "size": 22,
+    "symbol": "atan2SignedAxis",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress519636": 5346870
+    }
+  },
+  {
+    "va": 5332648,
+    "size": 10,
+    "symbol": "atanInfinite",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress515e7c": 5332604,
+      "runtimeAddress5196f3": 5347059
+    }
+  },
+  {
+    "va": 5346877,
+    "size": 5,
+    "symbol": "cosineOfZero",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {}
+  },
+  {
+    "file": "INTEL/RETAIL_MEMCPY.ASM",
+    "symbol": "_memcpy",
+    "va": 5302800,
+    "size": 334,
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/RETAIL_STRSTR.ASM",
+    "symbol": "_strstr",
+    "va": 5305184,
+    "size": 128,
+    "storage": 2,
+    "targets": {
+      "___from_strstr_to_strchr": 5303158
+    },
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/RETAIL_STRICMP.ASM",
+    "symbol": "__strcmpi",
+    "va": 5305376,
+    "size": 140,
+    "storage": 2,
+    "targets": {
+      "___lc_handle": 5595128,
+      "_tolower": 5312640
+    },
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/RETAIL_STRNICMP.ASM",
+    "symbol": "__strnicmp",
+    "va": 5304816,
+    "size": 173,
+    "storage": 2,
+    "targets": {
+      "___lc_handle": 5595128,
+      "_tolower": 5312640
+    },
+    "mode": "MASM"
+  },
+  {
+    "file": "INTEL/RETAIL_STRPBRK.ASM",
+    "symbol": "_strpbrk",
+    "va": 5344672,
+    "size": 58,
+    "storage": 2,
+    "targets": {},
+    "mode": "MASM"
+  },
+  {
+    "va": 5347377,
+    "size": 69,
+    "symbol": "exponentialFinite",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "reducePowerOfTwo": 5347710,
+      "pentiumDivisionWorkaround": 5594908,
+      "adjustedReverseDivide": 5354049,
+      "returnScaledResult": 5346856
+    }
+  },
+  {
+    "va": 5347524,
+    "size": 16,
+    "symbol": "logarithmZero",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "negativeInfinity": 5600762
+    }
+  },
+  {
+    "va": 5347565,
+    "size": 53,
+    "symbol": "powerZeroBase",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "classifyIntegerParity": 5347777,
+      "positiveInfinity": 5600752
+    }
+  },
+  {
+    "va": 5332196,
+    "size": 23,
+    "symbol": "tangentFinite",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "mathDomainResult": 5347032
+    }
+  },
+  {
+    "va": 5300688,
+    "size": 81,
+    "symbol": "unwindNestedFrames",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "rtlUnwindThunk": 5357840
+    }
+  },
+  {
+    "va": 5358529,
+    "size": 2330,
+    "symbol": "DrawOpaqueTextureSpans",
+    "file": "retail-textured-spans.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "rasterVertices": 5588792,
+      "texturePalette": 5588752,
+      "texturePixels": 5588748,
+      "texturePitch": 5588756,
+      "blockScale": 5588828,
+      "blockDeltaW": 5588832,
+      "blockDeltaU": 5588836,
+      "blockDeltaV": 5588840,
+      "spanOriginW": 5588764,
+      "spanOriginU": 5588768,
+      "spanOriginV": 5588772,
+      "destinationPitch": 5588760,
+      "rasterPixels": 5588788,
+      "destinationRow": 5588744,
+      "edgeRoundingBias": 5588736,
+      "spanLeft": 5588780,
+      "spanRight": 5588776,
+      "spanWidth": 5588784,
+      "spanBlocks": 5588824,
+      "spanDeltaV": 5588848,
+      "spanDeltaU": 5588844,
+      "spanRemainder": 5588864,
+      "texcoordScale": 5588872,
+      "textureU": 5588800,
+      "textureV": 5588804,
+      "texstepScale": 5588880,
+      "stepU": 5588812,
+      "stepV": 5588808,
+      "vStepFraction": 5588728,
+      "uStepFraction": 5588732,
+      "texelCarrySteps": 5588724,
+      "texelRowStep": 5588720,
+      "tailScale": 5588884
+    }
+  },
+  {
+    "va": 5360859,
+    "size": 2396,
+    "symbol": "DrawMaskedTextureSpans",
+    "file": "retail-textured-spans.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "rasterVertices": 5588792,
+      "texturePalette": 5588752,
+      "texturePixels": 5588748,
+      "texturePitch": 5588756,
+      "blockScale": 5588828,
+      "blockDeltaW": 5588832,
+      "blockDeltaU": 5588836,
+      "blockDeltaV": 5588840,
+      "spanOriginW": 5588764,
+      "spanOriginU": 5588768,
+      "spanOriginV": 5588772,
+      "destinationPitch": 5588760,
+      "rasterPixels": 5588788,
+      "destinationRow": 5588744,
+      "edgeRoundingBias": 5588736,
+      "spanLeft": 5588780,
+      "spanRight": 5588776,
+      "spanWidth": 5588784,
+      "spanBlocks": 5588824,
+      "spanDeltaV": 5588848,
+      "spanDeltaU": 5588844,
+      "spanRemainder": 5588864,
+      "texcoordScale": 5588872,
+      "textureU": 5588800,
+      "textureV": 5588804,
+      "texstepScale": 5588880,
+      "stepU": 5588812,
+      "stepV": 5588808,
+      "vStepFraction": 5588728,
+      "uStepFraction": 5588732,
+      "texelCarrySteps": 5588724,
+      "texelRowStep": 5588720,
+      "tailScale": 5588884
+    }
+  },
+  {
+    "va": 5363255,
+    "size": 2365,
+    "symbol": "DrawOpaqueTextureSpansAlternate",
+    "file": "retail-textured-spans.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "rasterVertices": 5588792,
+      "texturePalette": 5588752,
+      "texturePixels": 5588748,
+      "texturePitch": 5588756,
+      "blockScale": 5588828,
+      "blockDeltaW": 5588832,
+      "blockDeltaU": 5588836,
+      "blockDeltaV": 5588840,
+      "spanOriginW": 5588764,
+      "spanOriginU": 5588768,
+      "spanOriginV": 5588772,
+      "destinationPitch": 5588760,
+      "rasterPixels": 5588788,
+      "destinationRow": 5588744,
+      "edgeRoundingBias": 5588736,
+      "spanLeft": 5588780,
+      "spanRight": 5588776,
+      "spanWidth": 5588784,
+      "spanBlocks": 5588824,
+      "spanDeltaV": 5588848,
+      "spanDeltaU": 5588844,
+      "spanRemainder": 5588864,
+      "texcoordScale": 5588872,
+      "textureU": 5588800,
+      "textureV": 5588804,
+      "texstepScale": 5588880,
+      "stepU": 5588812,
+      "stepV": 5588808,
+      "vStepFraction": 5588728,
+      "uStepFraction": 5588732,
+      "texelCarrySteps": 5588724,
+      "texelRowStep": 5588720,
+      "tailScale": 5588884
+    }
+  },
+  {
+    "va": 5365620,
+    "size": 2432,
+    "symbol": "DrawMaskedTextureSpansAlternate",
+    "file": "retail-textured-spans.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "rasterVertices": 5588792,
+      "texturePalette": 5588752,
+      "texturePixels": 5588748,
+      "texturePitch": 5588756,
+      "blockScale": 5588828,
+      "blockDeltaW": 5588832,
+      "blockDeltaU": 5588836,
+      "blockDeltaV": 5588840,
+      "spanOriginW": 5588764,
+      "spanOriginU": 5588768,
+      "spanOriginV": 5588772,
+      "destinationPitch": 5588760,
+      "rasterPixels": 5588788,
+      "destinationRow": 5588744,
+      "edgeRoundingBias": 5588736,
+      "spanLeft": 5588780,
+      "spanRight": 5588776,
+      "spanWidth": 5588784,
+      "spanBlocks": 5588824,
+      "spanDeltaV": 5588848,
+      "spanDeltaU": 5588844,
+      "spanRemainder": 5588864,
+      "texcoordScale": 5588872,
+      "textureU": 5588800,
+      "textureV": 5588804,
+      "texstepScale": 5588880,
+      "stepU": 5588812,
+      "stepV": 5588808,
+      "vStepFraction": 5588728,
+      "uStepFraction": 5588732,
+      "texelCarrySteps": 5588724,
+      "texelRowStep": 5588720,
+      "tailScale": 5588884
+    }
+  },
+  {
+    "va": 5301008,
+    "size": 209,
+    "symbol": "invokeTranslator",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "translatorFrameGuard": 5301232,
+      "translatorCallback": 5595056
+    }
+  },
+  {
+    "va": 5301232,
+    "size": 98,
+    "symbol": "translatorFrameGuard",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "frameHandler": 5313616,
+      "nestedUnwind": 5300688
+    }
+  },
+  {
+    "va": 5310064,
+    "size": 112,
+    "symbol": "destroyVector",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress524470": 5391472,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress5106e0": 5310176
+    }
+  },
+  {
+    "va": 5310208,
+    "size": 119,
+    "symbol": "unwindVector",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress524480": 5391488,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress510780": 5310336
+    }
+  },
+  {
+    "va": 5312944,
+    "size": 112,
+    "symbol": "constructVector",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress5244a8": 5391528,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress511220": 5313056
+    }
+  },
+  {
+    "va": 5314864,
+    "size": 206,
+    "symbol": "unwindToState",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress5244b8": 5391544,
+      "exceptionHandler3": 5332280,
+      "inconsistentRuntime": 5316480,
+      "parentFrameCall": 5316272,
+      "runtimeAddress511a00": 5315072
+    }
+  },
+  {
+    "va": 5315264,
+    "size": 272,
+    "symbol": "invokeCatch",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress5244c8": 5391560,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress555f9c": 5595036,
+      "runtimeAddress555fa0": 5595040,
+      "runtimeAddress50e270": 5300848,
+      "runtimeAddress511bd0": 5315536,
+      "localUnwind": 5300394,
+      "abnormalTermination": 5300498,
+      "destroyException": 5316096
+    }
+  },
+  {
+    "va": 5315584,
+    "size": 510,
+    "symbol": "buildCatch",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress5244e0": 5391584,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress5174f0": 5338352,
+      "runtimeAddress517510": 5338384,
+      "runtimeAddress511e80": 5316224,
+      "copyMemory": 5302800,
+      "runtimeAddress517530": 5338416,
+      "runtimeAddress50e1c0": 5300672,
+      "runtimeAddress50e1b0": 5300656,
+      "inconsistentRuntime": 5316480,
+      "terminateRuntime": 5316352
+    }
+  },
+  {
+    "va": 5316096,
+    "size": 113,
+    "symbol": "destroyException",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress5244f0": 5391600,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress50e1a0": 5300640,
+      "terminateRuntime": 5316352
+    }
+  },
+  {
+    "va": 5316352,
+    "size": 109,
+    "symbol": "terminateRuntime",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress524500": 5391616,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress555fb4": 5595060,
+      "runtimeAddress511f6d": 5316461
+    }
+  },
+  {
+    "va": 5316480,
+    "size": 109,
+    "symbol": "inconsistentRuntime",
+    "file": "retail-x87-and-unwind.ASM",
+    "mode": "RecoveredMASM",
+    "storage": 2,
+    "targets": {
+      "runtimeAddress524518": 5391640,
+      "exceptionHandler3": 5332280,
+      "runtimeAddress555fbc": 5595068,
+      "runtimeAddress511fed": 5316589
+    }
+  }
+]

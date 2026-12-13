@@ -1,0 +1,554 @@
+// Exercise the x86 adapter with in-memory client records and a real MAP handle.
+#include "game.cpp"
+#include <filesystem>
+#include <fstream>
+void slideTest(const std::filesystem::path &data)
+{
+    std::ifstream graphics(data.parent_path() / "GRAPHIC8.LS", std::ios::binary);
+    require(bool(graphics), "high resolution graphics archive");
+    Display d;
+    d.gpu.init(nullptr, 1920, 1080, true);
+    auto screen = Screen::forMonitor(1920, 1080, 600);
+    d.w = screen.w;
+    d.h = screen.h;
+    require(d.w == 1067 && d.h == 600, "native logical dimensions");
+    for (bool right : {false, true})
+    {
+        graphics.seekg(right ? 385862 : 569872);
+        char header[10]{};
+        graphics.read(header, sizeof(header));
+        require(!memcmp(header, "GIF8", 4), "native panel header");
+        int width = at<unsigned short>(header, 6), height = at<unsigned short>(header, 8);
+        require(width == 400 && height == 600, "high resolution panel dimensions");
+        for (unsigned visible : {20u, 200u, 400u, 200u, 20u})
+        {
+            d.layer.assign(d.w * d.h, 0);
+            for (unsigned y = 0; y < d.h; ++y)
+                std::fill_n(d.layer.data() + d.w * y + (right ? d.w - visible : 0), visible, 0x117733);
+            d.composite();
+            auto pixels = d.gpu.readback();
+            auto line = pixels.data() + 540 * 1920;
+            auto pixel = [&](int x) { return line[right ? 1919 - x : x]; };
+            int edge = int(visible * 1080.f / d.h);
+            require(pixel(0) == 0xff337711 && pixel(edge - 2) == 0xff337711 && pixel(edge + 2) == 0xff000000,
+                    "slide extent");
+            if (visible == 20)
+                require(pixel(241) == 0xff000000, "duplicate at 4:3 boundary");
+        }
+    }
+    puts("GRAPHIC8 panels and single widescreen surface passed");
+}
+void preferenceTest()
+{
+    unsigned char settings[512]{};
+    at<int>(settings, 0x101) = 100;
+    at<int>(settings, 0x81) = 100;
+    at<int>(settings, 0x21) = 1;
+    require(midiLevel(settings) == 127, "effects mute isolated");
+    at<int>(settings, 0x105) = 1;
+    require(midiLevel(settings) == 0, "master mute");
+    at<int>(settings, 0x105) = 0;
+    at<int>(settings, 0x85) = 1;
+    require(midiLevel(settings) == 0, "MIDI mute");
+    MenuSettings m;
+    wchar_t dir[MAX_PATH]{};
+    require(GetTempPathW(MAX_PATH, dir) && GetTempFileNameW(dir, L"ovp", 0, m.file), "settings test path");
+    m.load(Presentation::defaults(false));
+    require(!m.saved.surround && !m.saved.classic && m.saved.mode == 2 && !m.saved.width && !m.saved.height && !m.saved.warp &&
+                m.saved.trilinear && m.saved.aniso && m.saved.msaa,
+            "fresh hardware profile");
+    m.load(Presentation::defaults(true));
+    Gpu gpu;
+    gpu.allowMSAA = false;
+    gpu.init(nullptr, 128, 128, true);
+    require(gpu.samples == 1 && gpu.software && m.saved.trilinear && !m.saved.cubic && !m.saved.expand,
+            "software defaults");
+    m.draft = {false, false, true, true};
+    m.draft.surround = true;
+    m.finish(false, gpu);
+    require(!m.draft.surround && !m.draft.msaa && m.draft.trilinear && !gpu.expandMovieRange, "settings cancel");
+    m.draft = {false, false, true, true};
+    m.draft.surround = true;
+    m.draft.gamma = 75;
+    m.draft.classic = true;
+    m.draft.mode = 0;
+    m.draft.aniso = false;
+    m.finish(true, gpu);
+    require(!gpu.trilinear && gpu.cubicMovies && gpu.expandMovieRange, "settings apply");
+    m.load(Presentation::defaults(true));
+    require(m.saved.gamma == 75 && m.saved.classic && !m.saved.aniso && m.saved.mode == 0 && gpu.gammaPower < 1,
+            "gamma and aspect persistence");
+    require(m.saved.surround && !m.saved.msaa && !m.saved.trilinear && m.saved.cubic && m.saved.expand, "settings reload");
+    m.draft = Presentation::defaults(true);
+    m.finish(true, gpu);
+    m.load(Presentation::defaults(true));
+    require(!m.saved.surround && !m.saved.msaa && m.saved.trilinear && !m.saved.cubic && !m.saved.expand, "settings defaults");
+    D3D11_SAMPLER_DESC desc;
+    gpu.pointClamp->GetDesc(&desc);
+    require(desc.Filter == D3D11_FILTER_MIN_MAG_MIP_POINT && desc.AddressU == D3D11_TEXTURE_ADDRESS_CLAMP,
+            "point cutout");
+    gpu.pointRepeat->GetDesc(&desc);
+    require(desc.Filter == D3D11_FILTER_MIN_MAG_MIP_POINT && desc.AddressU == D3D11_TEXTURE_ADDRESS_WRAP, "point wrap");
+    gpu.anisoRepeat->GetDesc(&desc);
+    require(desc.Filter == D3D11_FILTER_ANISOTROPIC && desc.MaxAnisotropy == 8, "anisotropic sampler");
+    gpu.clientW = 1920;
+    gpu.clientH = 1080;
+    auto view = gpu.output(800, 600);
+    require(abs(view.x - 16) < 0.01 && abs(view.w - 96) < 0.01, "classic 4:3 side mattes");
+    auto film = gpu.output(16, 9);
+    require(abs(film.w - 128) < 0.01 && abs(film.h - 128) < 0.01, "cinematic display fit");
+    outputs::Devices list = {{3, "External"}, {5, "Microsoft GS Wavetable Synth"}};
+    require(outputs::choose(list, "External") == 0 && outputs::choose(list, "Removed") == 1 &&
+                outputs::choose({}, "") == -1,
+            "MIDI fallback");
+    refreshMonitors();
+    require(!monitors.empty() && !monitors.front().modes.empty(), "monitor modes");
+    printf("settings, display fit, GPU filters, %zu screens, %zu MIDI outputs passed\n", monitors.size(),
+           outputs::enumerate().size());
+    require(DeleteFileW(m.file) != 0, "settings cleanup");
+}
+void sceneClockTest()
+{
+    using namespace scene_clock;
+    std::array<Key, 2501> keys{};
+    keys.back().seconds = 1;
+    Data d{};
+    d.count = int(keys.size());
+    d.keys = keys.data();
+    constexpr Tick start = 9876543210123456LL;
+    for (unsigned length : {200000u, 100000u})
+    {
+        Track t{};
+        t.data = &d;
+        t.end = d.count;
+        t.retime(length, start);
+        t.play(-1, start);
+        for (unsigned m = 0; m < length; ++m)
+        {
+            t.update(start + m * ms);
+            require(t.frame == int(m * 2501 / length) && d.frame == t.frame, "patrol phase");
+        }
+        Tick span = length * ms;
+        for (int i = 1; i <= d.count; ++i)
+        {
+            Tick boundary = start + span + (i * span + d.count - 1) / d.count;
+            t.update(boundary - 1);
+            require(t.frame == i - 1, "early key transition");
+            t.update(boundary);
+            require(t.frame == i % d.count, "missed key transition");
+        }
+        t.update(start + 27 * span + 1200 * ms);
+        require(t.epoch == start + 27 * span && t.frame == int(1200 * 2501 / length), "loop remainder");
+        for (int fps : {15, 30, 60, 120, 144, 240})
+        {
+            Track cycle{};
+            cycle.end = d.count;
+            cycle.data = &d;
+            cycle.retime(length, start);
+            cycle.play(-1, start);
+            int ticks = fps * int(length / 1000);
+            for (int i = 0; i <= ticks * 2; ++i)
+            {
+                const Tick elapsed = Tick(i) * 1000000000 / fps;
+                cycle.update(start + elapsed);
+                require(cycle.frame == int((elapsed % span) * d.count / span), "cadence-dependent phase");
+            }
+        }
+    }
+    d.count = 4;
+    keys[1].seconds = 0.125f;
+    keys[2].seconds = 0.75f;
+    keys[3].seconds = 1;
+    Track a{};
+    a.end = d.count;
+    a.data = &d;
+    a.play(2, start);
+    a.update(start + 749 * ms);
+    require(a.frame == 1 && a.running, "authored hold");
+    a.update(start + 750 * ms);
+    require(a.frame == 2 && !a.running, "one-shot stop");
+    a.retime(1000, start + 750 * ms);
+    a.play(1, start + 750 * ms);
+    a.update(start + 1100 * ms);
+    require(a.frame == 3 && a.running && a.chain, "chained final interval");
+    a.update(start + 1350 * ms);
+    require(a.frame == 0 && a.running && !a.chain, "chain wrap");
+    a.update(start + 1500 * ms);
+    require(a.frame == 1 && !a.running, "chain destination");
+    a.play(3, start + 1500 * ms);
+    a.update(start + 2000 * ms);
+    require(!a.running && !a.frame && !d.frame, "one-shot return to rest");
+    a.play(-1, start + 2000 * ms);
+    a.retime(2000, start + 2375 * ms);
+    a.update(start + 2625 * ms);
+    require(a.frame == 2 && a.running && keys[1].seconds == 0.125f, "live duration change");
+    a.running = 0;
+    a.play(-1, start + 10000 * ms);
+    a.update(start + 10001 * ms);
+    require(a.frame == 2 && d.frame == 2, "resume current key");
+    puts("Scene clock tests passed");
+}
+int main(int argc, char **argv)
+try
+{
+    require(argc == 2, "DATA path");
+    sceneClockTest();
+    preferenceTest();
+    std::array<unsigned char, 0x1ad0> videoState{};
+    auto video = videoState.data();
+    require(CanvasMode(video, nullptr, 8) == E_UNEXPECTED, "canvas initialization guard");
+    at<HWND>(video, 0) = HWND_MESSAGE;
+    constexpr unsigned exclusive = 0x11;
+    for (int width : {640, 800, 1067, 1400})
+    {
+        std::array<unsigned char, 16> canvas{};
+        at<int>(canvas.data(), 8) = width;
+        at<int>(canvas.data(), 12) = width == 640 ? 480 : 600;
+        ExamineLayout(video, canvas.data());
+        int x = at<int>(video, 0x272), y = at<int>(video, 0x276);
+        require(x >= 0 && abs(width - 640 - 2 * x) <= 1 && y == (width == 640 ? 0 : 60), "centered examination");
+    }
+    for (int pass = 0; pass < 3; pass++)
+    {
+        require(CanvasMode(video, nullptr, exclusive) == S_OK && at<unsigned>(video, 0x1ac6) == exclusive &&
+                    !at<int>(video, 0x34),
+                "room load keeps logical flags");
+        require(CanvasActivate(video, nullptr, exclusive, HWND_TOPMOST) == S_OK && at<HWND>(video, 0) == HWND_MESSAGE,
+                "activation preserves owner");
+        require(CanvasMode(video, nullptr, 8) == S_OK && at<unsigned>(video, 0x1ac6) == 8, "movie transition");
+    }
+    for (unsigned width : {800u, 1280u, 1400u})
+    {
+        Display view;
+        view.gpu.init(nullptr, width, 600, true);
+        view.w = width;
+        view.h = 600;
+        unsigned margin = (width - 800) / 2;
+        view.primary.resize(width * 600);
+        view.back.assign(width * 600, transparent);
+        Pixel *alias = view.primary.data();
+        view.publish();
+        require(alias == view.primary.data() && *alias == transparent, "stable WinMan storage");
+        view.title.assign(640 * 480, 0xff337711);
+        for (bool animation : {false, true})
+        {
+            view.examine = animation;
+            view.layer.assign(width * 600, transparent);
+            if (animation)
+            {
+                for (unsigned y = 60; y < 540; y++)
+                    std::fill_n(view.layer.data() + y * width + (width - 640) / 2, 640, 0x117733);
+                auto mid = view.logical({LONG(width / 2), 300});
+                require(abs(mid.x - int(width / 2)) <= 1 && mid.y == 300, "examination input");
+            }
+            else if (margin)
+                view.layer[width * 300] = 0xabcdef;
+            view.composite();
+            auto pixels = view.gpu.readback();
+            for (unsigned row : {0u, 300u, 599u})
+            {
+                auto line = pixels.data() + row * width;
+                require(line[margin] == 0xff337711 && line[width - margin - 1] == 0xff337711, "full height artwork");
+                const Pixel matte = animation ? 0xff101010 : 0xff07050b;
+                if (margin)
+                    require(line[margin - 1] == matte && line[width - margin] == matte, "centered matte");
+            }
+            if (margin && !animation)
+                require(pixels[width * 300] == 0xffefcdab, "title edge controls");
+        }
+    }
+    puts("native canvas, title and item animation fit and matte passed");
+    {
+        // Simulate distinct room frames, idle redraws, movement, clipping and drop.
+        DWORD started = PanelClock();
+        require(LONG(PanelWait(started + 10) - started) >= 9, "panel step deadline");
+        constexpr Pixel key = 0xfc00fc;
+        Pixel colors[3] = {key, 0x112233, 0x546789};
+        alignas(4) unsigned char indices[] = {0, 1, 0, 2, 1, 2, 0, 0};
+        Pixel sprite[2][3] = {{key, 0x112233, key}, {0x546789, 0x112233, 0x546789}};
+        for (int pass = 0; pass < 6; pass++)
+        {
+            Pixel background = 0xff100000 + pass;
+            std::vector<Pixel> frame(8 * 4, background);
+            int left = pass < 2 ? 1 : pass == 2 ? 5 : pass == 3 ? -1 : 7;
+            if (pass < 5)
+                DragOverlay::blit(frame.data(), 8, 4, left, 1, 3, 2, key, [&](int j) {
+                    return DragOverlay::SpriteRow{reinterpret_cast<Pixel *>(indices), colors, 3 * j};
+                });
+            for (int y = 0; y < 4; y++)
+                for (int x = 0; x < 8; x++)
+                {
+                    Pixel expected = background;
+                    if (pass < 5 && y >= 1 && y <= 2 && x >= left && x < left + 3)
+                    {
+                        auto p = sprite[y - 1][x - left];
+                        if (p != key)
+                            expected = rgba(p, false);
+                    }
+                    require(frame[y * 8 + x] == expected, "drag overlay persistence and key");
+                }
+        }
+    }
+    slideTest(argv[1]);
+    auto path = std::filesystem::path(argv[1]) / "R01/R01.MAP";
+    Bytes record(0xb0), slots(256 * 20), camera(0x400), raster(0x3100);
+    auto file = _lopen(path.string().c_str(), OF_READ | OF_SHARE_DENY_NONE);
+    require(file != HFILE_ERROR, "open");
+    at<HFILE>(record.data(), 0) = file;
+    at<P>(record.data(), 0xa4) = slots.data();
+    _llseek(file, 11, FILE_BEGIN);
+    display = std::make_unique<Display>();
+    auto &d = *display;
+    d.w = Screen::forMonitor(1600, 900, 600).w;
+    d.h = 600;
+    d.gpu.init(nullptr, 1600, 900, true);
+    check(Init(raster.data()));
+    require(at<unsigned>(raster.data(), 0x3078) == 0, "square-only UV conversion");
+    int x0, y0, width, height;
+    ViewSize(nullptr, nullptr, &x0, &y0, &width, &height);
+    require(width == 1067 && height == 600 && x0 == 0 && y0 == 0, "room viewport");
+    Camera(camera.data(), nullptr, float(width), float(height), 0, 0, 1.309f);
+    require(d.camera.x == 0 && d.camera.w == 1067 && d.camera.h == 600 &&
+                std::abs(at<float>(camera.data(), 0x3d4) - 1.312f) < .005f,
+            "widescreen camera");
+    for (int x = 0; x < width; x++)
+    {
+        auto p = d.physical({x, 300});
+        require(std::abs(d.logical(p).x - x) <= 1 && std::abs(p.x - x * 1600.f / width) <= .51f,
+                "uniform room coordinates");
+    }
+    require(retention(0x2a2a19, 0xe9e9d8) == 191 && covered(transparent, 0x2a2a19, 191) == 0x402a2a19,
+            "native coverage");
+    require((covered(0x402a2a19, 0, 191) >> 24) == 112, "overlap");
+    constexpr Pixel oval = 0x422a2a19, key = 0xfc00fc;
+    for (Pixel ink : {0x01585858u, 0x0d585858u, 0x5a585858u})
+        require(spritePixel(oval, ink, true, key) == 0xff585858, "FLC XRGB padding must not fade ink");
+    require(spritePixel(oval, oval, true, key) == oval && spritePixel(oval, 0xffff00ff, true, key) == oval &&
+                spritePixel(transparent, 0x55fc00fc, true, key) == transparent &&
+                spritePixel(oval, 0xff00ff, false, key) == 0xffff00ff,
+            "FLC skips and palette key");
+    Pixel shaded = 0;
+    SpriteShadow(&shaded, &oval);
+    require(shaded == 0xa115150c && spriteOver(transparent, 0xffffff, 128) == 0x80808080,
+            "premultiplied FLC shadow and edge");
+    std::array<unsigned char, 1024> anim{};
+    at<unsigned>(anim.data(), 0x3e0) = 8;
+    anim[0xa8 + 3] = 255;
+    SpriteEdge(anim.data(), 4, &shaded, 1, &oval);
+    require(shaded == 0xa115158c, "FLC edge uses saved oval coverage");
+    std::array<unsigned char, 256> nativeState{};
+    Pixel row[] = {transparent, 0x404040, transparent}, *result = nullptr;
+    auto half = [&]() {
+        ++at<int>(nativeState.data(), 0xe4);
+        for (auto &p : row)
+            p = ((p & 0xfefefe) >> 1) + 0x101010;
+        result = row + 3;
+        return &result;
+    };
+    blendSpan(nativeState.data(), row, 3, d.span.data(), d.light.data(), half);
+    require(row[0] == 0x80101010 && row[1] == 0x303030 && row[2] == row[0] && result == row + 3 &&
+                at<int>(nativeState.data(), 0xe4) == 1,
+            "canvas scanline coverage + converter state");
+    blendSpan(nativeState.data(), row, 3, d.span.data(), d.light.data(), half);
+    require((row[0] >> 24) == 192 && row[1] == 0x282828, "two overlapping washes");
+    d.roomUI = false;
+    auto center = d.logical({800, 450});
+    require(center.x == 533 && center.y == 300, "center");
+    auto corner = d.physical({1067, 600});
+    require(corner.x == 1600 && corner.y == 900, "corner");
+    for (unsigned i = 0; i < 111; ++i)
+    {
+        unsigned handle = ~0u;
+        check(Register(nullptr, nullptr, record.data(), i, &handle));
+        require(handle == i && _llseek(file, 0, FILE_CURRENT) == 11, "handle or cursor");
+    }
+    _lclose(file);
+    int pitch = 0;
+    auto p = reinterpret_cast<P>(Indices(nullptr, nullptr, 1, &pitch));
+    require(p && pitch == int(d.images[1].w), "lock");
+    memset(p, 1, d.images[1].indices.size());
+    Pixel palette[] = {0, 0x563412, 0x918273};
+    check(Palette(nullptr, nullptr, 1, palette, 3));
+    Vertex v[] = {{0, 0, .5f, 1, ~0u, 0, 0, 0},
+                  {1067, 0, .5f, 1, ~0u, 0, 1, 0},
+                  {1067, 600, .5f, 1, ~0u, 0, 1, 1},
+                  {0, 600, .5f, 1, ~0u, 0, 0, 1}};
+    short face[] = {0, 0, 0, 1};
+    const short *faces[] = {face};
+    int zero = 0, n = 4;
+    for (int i = 1; i <= 2; i++)
+    {
+        memset(p, i, d.images[1].indices.size());
+        check(Refresh(nullptr, nullptr, 1));
+        check(Draw(nullptr, nullptr, v, &zero, &n, faces, 1));
+        d.gpu.compose(nullptr, 0, 0, true);
+        auto pixels = d.gpu.readback();
+        for (auto x : {10, 800, 1590})
+            require(pixels[450 * 1600 + x] == (palette[i] | 0xff000000u), "adapter color");
+    }
+    auto &leaf = d.images[28];
+    require(leaf.w == 128 && leaf.h == 256 && leaf.keyed, "R01 portrait cutout");
+    d.gpu.triangles(v, 4, 28);
+    require(d.gpu.batches.back().bounded, "cutout edge clamp");
+    d.gpu.stream.clear();
+    d.gpu.batches.clear();
+    ClearMaps(nullptr);
+    require(!d.gpu.textures[1] && d.images[1].indices.empty(), "release");
+    // Also exercise the 4:3 monitor layout.
+    d.w = 800;
+    d.layer.resize(800 * 600);
+    auto clip = (std::filesystem::path(argv[1]) / "C56/C56.000").string();
+    require(MovieOpen(clip.data()) == 0, "movie open");
+    MovieVolume(0);
+    require(MovieRun() == 0, "movie run");
+    LONG mode = 0;
+    unsigned frames = 0;
+    ULONGLONG start = GetTickCount64();
+    while (GetTickCount64() - start < 1100)
+    {
+        if (d.player->tick())
+        {
+            require(d.player->draw(d.layer.data() + 40, 800), "field read");
+            frames++;
+        }
+        Sleep(2);
+    }
+    require(frames >= 30, "movie timing");
+    MoviePause();
+    MoviePoll(&mode);
+    require(mode == 0x211, "movie pause");
+
+    d.gpu.cubicMovies = true;
+    d.captureFilm();
+    auto saved = d.layer;
+    std::fill(d.layer.begin(), d.layer.end(), 0);
+    d.composite();
+    auto pixels = d.gpu.readback();
+    require(std::count_if(pixels.begin(), pixels.end(), [](Pixel p) { return (p & 0xffffff) > 0; }) > 10000,
+            "movie pixels");
+    // Use the exact paused picture as an XRGB still. The GPU result
+    // must not shift or shrink at the transition to a notebook overlay.
+    auto photo = d.held;
+    for (auto &texel : photo)
+        texel = rgba(texel, false);
+    for (unsigned client : {1200u, 1600u})
+    {
+        d.gpu.clientW = client;
+        d.gpu.clientH = 900;
+        d.w = Screen::forMonitor(client, 900, 600).w;
+        d.resetBackdrop();
+        d.captureFilm();
+        d.layer.assign(d.w * d.h, transparent);
+        d.composite();
+        auto reference = d.gpu.readback();
+        d.menu = true;
+        d.holdStill([&](int y) { return photo.data() + 720 * y; });
+        require(!d.menu && d.still, "notebook owns picture");
+        d.layer.assign(d.w * d.h, transparent);
+        d.composite();
+        require(reference == d.gpu.readback(), "notebook matches DVD fit");
+        d.layer.assign(d.w * d.h, transparent);
+        for (unsigned y = 400; y < 500; y++)
+            std::fill_n(d.layer.data() + d.w * y + d.w - 110, 100, 0x335577);
+        d.composite();
+        auto notebook = d.gpu.readback();
+        require(notebook[675 * 1600 + 1510] == 0xff775533 &&
+                    std::equal(reference.begin(), reference.begin() + 590 * 1600, notebook.begin()),
+                "notebook overlay at right");
+    }
+    d.gpu.clientW = d.gpu.clientH = 0;
+    d.w = 800;
+    d.layer.resize(d.w * d.h);
+    d.resetBackdrop();
+    puts("notebook 4:3 and adaptive widescreen DVD framing passed");
+    MovieClose();
+    MoviePoll(&mode);
+    require(mode == 0x20d && !d.movie.active && !d.player, "movie close");
+    for (unsigned y = 0; y < 480; ++y)
+        require(std::equal(saved.data() + y * 800 + 40, saved.data() + y * 800 + 760, d.held.data() + y * 720),
+                "retained picture");
+    std::fill(d.layer.begin(), d.layer.end(), 0);
+    std::fill_n(d.layer.data() + 800 * 300, 800 * 20, 0x335577);
+    d.composite();
+    auto over = d.gpu.readback();
+    require(over[460 * 1600 + 800] == 0xff775533 && over[460 * 1600 + 100] == pixels[460 * 1600 + 100],
+            "full prompt over held film");
+    require(d.layer[299 * 800 + 20] == 0xb0000000, "text matte");
+    for (unsigned y = 0; y < 480; ++y)
+        d.observeRow(100000 + y * 3200, 640, 3200);
+    require(d.menu, "menu latch");
+    std::fill(d.layer.begin(), d.layer.end(), 0);
+    d.layer[800 * 240 + 400] = 0x112233;
+    d.composite();
+    auto matte = d.gpu.readback();
+    require(matte[450 * 1600 + 10] == 0xff000000 && matte[450 * 1600 + 800] == 0xff000000, "black menu matte");
+    d.resetBackdrop();
+    require(!MovieOpen(clip.data()), "open before skip");
+    MovieClose();
+    require(!d.held.empty(), "close before sample");
+    printf("DVD C56.000 %u fields, D3D11 readback, mode and close passed\n", frames);
+    // Drive a short clip to natural completion using the same coalesced
+    // multimedia messages as the live player, without a visible window.
+    auto hwnd =
+        CreateWindowExA(0, "STATIC", "", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandle(nullptr), nullptr);
+    require(hwnd != nullptr, "message window");
+    auto dialogue = (std::filesystem::path(argv[1]) / "C01/C01.000").string();
+    require(MovieOpen(dialogue.data()) == 0, "dialogue open");
+    MovieVolume(0);
+    d.window = hwnd;
+    require(!MovieRun() && d.pulse.timer, "movie wake timer");
+    LARGE_INTEGER hz{}, at{}, prev{};
+    QueryPerformanceFrequency(&hz);
+    std::vector<double> gaps;
+    auto startTime = GetTickCount64();
+    while (d.player->mode() == 0x20e && GetTickCount64() - startTime < 8000)
+    {
+        MSG msg;
+        if (!PeekMessage(&msg, hwnd, movieWake, movieWake, PM_REMOVE))
+        {
+            Sleep(1);
+            continue;
+        }
+        InterlockedExchange(&d.pulse.pending, 0);
+        if (d.player->tick())
+        {
+            QueryPerformanceCounter(&at);
+            if (prev.QuadPart)
+                gaps.push_back(1000. * (at.QuadPart - prev.QuadPart) / hz.QuadPart);
+            prev = at;
+        }
+    }
+    MoviePoll(&mode);
+    require(mode == 0x20d && !d.pulse.timer && !d.held.empty(), "natural end hold");
+    MovieClose();
+    d.window = nullptr;
+    DestroyWindow(hwnd);
+    std::fill(d.layer.begin(), d.layer.end(), 0xff000000);
+    d.composite();
+    auto dialogFrame = d.gpu.readback();
+    require(!d.held.empty(), "dialogue hold after close");
+    auto lit = std::count_if(dialogFrame.begin(), dialogFrame.end(), [](Pixel c) { return (c & 0xf0f0f0u) != 0; });
+    require(lit > 10000, "black dialogue frame");
+    printf("C01 final picture %u lit pixels\n", unsigned(lit));
+    require(gaps.size() > 200, "movie updates");
+    double ms = 0;
+    for (double g : gaps)
+        ms += g;
+    std::sort(gaps.begin(), gaps.end());
+    printf("C01.000: %u updates, %.2f fps, median %.2f ms, p95 %.2f ms, maximum %.2f ms, end hold passed\n",
+           unsigned(gaps.size() + 1), 1000. * gaps.size() / ms, gaps[gaps.size() / 2], gaps[gaps.size() * 95 / 100],
+           gaps.back());
+    detach();
+    puts("adapter R01 registration, camera, input, palette, animation, draw and teardown passed");
+    return 0;
+}
+catch (std::exception &e)
+{
+    puts(e.what());
+    return 1;
+}
+catch (HRESULT hr)
+{
+    printf("HRESULT %08lx\n", hr);
+    return 1;
+}

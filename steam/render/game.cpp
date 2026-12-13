@@ -1,0 +1,1296 @@
+// Steam build 478885. Adapter for the game's DDVideo and rasterizer methods.
+#include "gpu.h"
+#include "movie.h"
+
+#include <cmath>
+#include <chrono>
+#include <cstdio>
+#include <cstdarg>
+#include <memory>
+#include <windowsx.h>
+#include <mmsystem.h>
+#if __has_include("../midi/devices.h")
+#include "../midi/devices.h"
+#include "../audio/layout.h"
+#else
+#include "midi/devices.h"
+#include "audio/layout.h"
+#endif
+#include <functional>
+using namespace native;
+static_assert(sizeof(void *) == 4);
+namespace
+{
+using P = unsigned char *;
+template <class T> T &at(void *p, unsigned offset)
+{
+    return *reinterpret_cast<T *>(static_cast<P>(p) + offset);
+}
+template <class T> T game(unsigned address)
+{
+    return reinterpret_cast<T>(reinterpret_cast<P>(GetModuleHandleW(nullptr)) + address - 0x400000);
+}
+void report(const char *fmt, ...)
+{
+    char file[MAX_PATH];
+    auto n = GetEnvironmentVariableA("OVERSEER_RENDER_LOG", file, MAX_PATH);
+    if (!n || n >= MAX_PATH)
+        return;
+    FILE *f = nullptr;
+    if (fopen_s(&f, file, "a"))
+        return;
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(f, fmt, args);
+    va_end(args);
+    fputc('\n', f);
+    fclose(f);
+}
+constexpr Pixel transparent = 0x00111012;
+// The multimedia callback only queues work. All game, decoder and D3D
+// operations stay on the window thread. Coalesce wakes if rendering falls behind.
+static const UINT movieWake = RegisterWindowMessageA("Overseer.OVLive.MovieWake");
+struct MovieWake
+{
+    HWND hwnd = nullptr;
+    UINT timer = 0;
+    volatile LONG pending = 0;
+    static void CALLBACK wake(UINT, UINT, DWORD_PTR cookie, DWORD_PTR, DWORD_PTR)
+    {
+        auto self = reinterpret_cast<MovieWake *>(cookie);
+        if (!InterlockedExchange(&self->pending, 1) && !PostMessageA(self->hwnd, movieWake, 0, 0))
+            InterlockedExchange(&self->pending, 0);
+    }
+    void start(HWND window)
+    {
+        if (timer || !window || !movieWake)
+            return;
+        hwnd = window;
+        if (timeBeginPeriod(1) != TIMERR_NOERROR)
+            return;
+        timer = timeSetEvent(2, 1, wake, reinterpret_cast<DWORD_PTR>(this),
+                             TIME_PERIODIC | TIME_CALLBACK_FUNCTION | TIME_KILL_SYNCHRONOUS);
+        if (!timer)
+            timeEndPeriod(1);
+    }
+    void stop()
+    {
+        if (timer)
+        {
+            timeKillEvent(timer);
+            timer = 0;
+            timeEndPeriod(1);
+        }
+        InterlockedExchange(&pending, 0);
+    }
+    ~MovieWake()
+    {
+        stop();
+    }
+};
+// RGB32 canvas pixels normally carry zero or FF in the unused byte. Preserve
+// the destination contribution of translucent fills in that byte so even a
+// game-side save-under / restore round trip retains coverage.
+Pixel rgba(Pixel pixel, bool coverage)
+{
+    auto c = pixel & 0xffffffu;
+    unsigned alpha = pixel >> 24;
+    if (!coverage || !alpha)
+        alpha = 255;
+    return (alpha << 24) | (c & 0xff00) | (c >> 16) | ((c & 255) << 16);
+}
+unsigned retention(Pixel black, Pixel white)
+{
+    int sum = 0;
+    for (int i = 0; i < 24; i += 8)
+        sum += int((white >> i) & 255) - int((black >> i) & 255);
+    return unsigned(std::clamp((sum + 1) / 3, 0, 255));
+}
+Pixel covered(Pixel old, Pixel rgb, unsigned keep)
+{
+    if (keep == 255)
+        return old;
+    const unsigned prior = old == transparent ? 0 : ((old >> 24) ? old >> 24 : 255);
+    unsigned alpha = 255 - ((255 - prior) * keep + 127) / 255;
+    return (rgb & 0xffffff) | (alpha == 255 ? 0 : alpha << 24);
+}
+// Recover source-over coverage from the native result on two backgrounds.
+// Opaque destination pixels are identical in both passes. For the others,
+// the RGB difference measures how much of the scene is still visible.
+template <class Run> Pixel **blendSpan(P canvas, Pixel *dst, unsigned count, Pixel *old, Pixel *light, Run run)
+{
+    bool partial = false;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        old[i] = dst[i];
+        if (dst[i] == transparent || ((dst[i] >> 24) != 0 && (dst[i] >> 24) != 255))
+            partial = true;
+    }
+    if (!partial)
+        return run();
+    auto a = at<unsigned>(canvas, 0xa8), e = at<unsigned>(canvas, 0xe4), f = at<unsigned>(canvas, 0xec);
+    for (unsigned i = 0; i < count; ++i)
+        if (old[i] == transparent || (old[i] >> 24))
+            dst[i] = 0xffffff;
+    run();
+    at<unsigned>(canvas, 0xa8) = a;
+    at<unsigned>(canvas, 0xe4) = e;
+    at<unsigned>(canvas, 0xec) = f;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        light[i] = dst[i];
+        dst[i] = old[i] == transparent ? 0 : old[i] & 0xffffff;
+    }
+    auto ret = run();
+    for (unsigned i = 0; i < count; ++i)
+    {
+        if (old[i] == transparent)
+            dst[i] = covered(old[i], dst[i], retention(dst[i], light[i]));
+        else if ((old[i] >> 24) != 0 && (old[i] >> 24) != 255)
+        {
+            // The dark pass already included prior premultiplied RGB.
+            // Normalize the difference by the remaining distance to white.
+            unsigned delta = 0, range = 0;
+            for (int k = 0; k < 24; k += 8)
+            {
+                range += 255 - ((old[i] >> k) & 255);
+                delta += std::max(0, int((light[i] >> k) & 255) - int((dst[i] >> k) & 255));
+            }
+            dst[i] = covered(old[i], dst[i], range ? std::min(255u, (255 * delta + range / 2) / range) : 0);
+        }
+    }
+    return ret;
+}
+using CanvasAddress = Pixel **(__thiscall *)(P, Pixel **, int, int);
+Pixel *canvasRow(P canvas, int y)
+{
+    Pixel *row = nullptr;
+    at<CanvasAddress>(at<P>(canvas, 0), 4)(canvas, &row, 0, y);
+    return row;
+}
+struct DragOverlay
+{
+    P item = nullptr;
+    int x = 0, y = 0;
+
+    // The original inventory and software pointer share a magenta key.
+    // Copy their visible texels only into the frame being presented.
+    template <class Row>
+    static void blit(Pixel *out, int width, int height, int left, int top, int w, int h, Pixel key, Row row)
+    {
+        int first = std::max(0, -left), end = std::min(w, width - left);
+        if (first >= end)
+            return;
+        for (int j = std::max(0, -top); j < std::min(h, height - top); ++j)
+        {
+            auto src = row(j);
+            auto dst = out + (j + top) * width + (left + first);
+            for (int i = first; i < end; i++)
+                if ((src[i] & 0xffffff) != (key & 0xffffff))
+                    dst[i - first] = rgba(src[i], false);
+        }
+    }
+    struct SpriteRow
+    {
+        Pixel *pixels;
+        Pixel *palette;
+        int offset;
+        Pixel operator[](int x) const
+        {
+            return palette ? palette[reinterpret_cast<P>(pixels)[offset + x]] : pixels[offset + x];
+        }
+    };
+    static void sprite(Pixel *out, int width, int height, int x, int y, P source, int offset, int w, int h, Pixel key)
+    {
+        int depth = at<int>(source, 16);
+        Pixel *palette = depth == 8 ? at<Pixel *>(source, 0x94) : nullptr;
+        if (depth != 32 && !palette)
+            return;
+        blit(out, width, height, x, y, w, h, key,
+             [&](int j) { return SpriteRow{canvasRow(source, j), palette, offset}; });
+    }
+    void draw(Pixel *out, int width, int height) const
+    {
+        if (!item)
+            return;
+        const Pixel key = *game<Pixel *>(0x56721c);
+        sprite(out, width, height, x, y, item, 0, at<int>(item, 8), at<int>(item, 12), key);
+
+        // Redraw only the active pointer frame over the item, including its hotspot.
+        P manager = *game<P *>(0x53e83c);
+        P cursor = manager ? at<P>(manager, 0xd4) : nullptr;
+        if (!cursor || at<int>(cursor, 0x38) != 0x82 || at<int>(cursor, 0x34) <= 0 || !at<int>(cursor, 0x5c) ||
+            !at<int>(cursor, 0x180))
+            return;
+        P sheet = at<P>(cursor, 0x44);
+        if (!sheet)
+            return;
+        int w = at<int>(cursor, 0x50), h = at<int>(cursor, 0x54);
+        int frame = std::abs(at<int>(cursor, 0x170));
+        if (w <= 0 || h <= 0 || frame >= at<int>(sheet, 8) / w || h > at<int>(sheet, 12))
+            return;
+        int cx = at<int>(cursor, 0x184) - at<int>(cursor, 0x48);
+        int cy = at<int>(cursor, 0x188) - at<int>(cursor, 0x4c);
+        sprite(out, width, height, cx, cy, sheet, frame * w, w, h, key);
+    }
+};
+struct Display
+{
+    DragOverlay drag;
+    Gpu gpu;
+    ~Display()
+    {
+        gpu.disconnect();
+    }
+    MovieFit movie;
+    std::unique_ptr<dvd::Stream> player;
+    HWND window = nullptr;
+    unsigned w = 0, h = 0;
+    P video = nullptr;
+    // WinMan keeps aliases to the pixels and builds row tables once.
+    // Never swap or resize either canvas while it is published.
+    std::vector<Pixel> primary, back;
+    void publish()
+    {
+        std::copy(back.begin(), back.end(), primary.begin());
+    }
+    Map map;
+    std::array<Image, 256> images;
+    std::vector<Pixel> layer;
+    Rect camera{};
+    bool inFrame = false, hasScene = false, busy = false;
+    unsigned flips = 0;
+    ULONGLONG last = 0;
+    WNDPROC original = nullptr;
+    std::vector<Pixel> title;
+    bool examine = false;
+    Rect bounds() const
+    {
+        auto width = gpu.clientW ? gpu.clientW : gpu.width;
+        auto height = gpu.clientH ? gpu.clientH : gpu.height;
+        if (!examine)
+            return fit(width, height, w, h);
+        auto r = fit(width, height, 640, 480);
+        float scale = r.h / 480;
+        return {r.x - ((w - 640) / 2) * scale, r.y - ((h - 480) / 2) * scale, w * scale, h * scale};
+    }
+    bool roomUI = false, immediate = false;
+    Screen screen() const
+    {
+        return {w, h};
+    }
+    bool menu = false;
+    unsigned coverRows = 0;
+    uintptr_t previousRow = 0;
+    void resetBackdrop()
+    {
+        title.clear();
+        gpu.titleView.Reset();
+        gpu.titleImage.Reset();
+        still = false;
+        menu = false;
+        coverRows = 0;
+        previousRow = 0;
+    }
+    // Count actual wide bitmap writes, including solid black texels. An opaque
+    // screen owns the matte even while the next paint is still being built.
+    void observeRow(uintptr_t address, unsigned count, unsigned pitch)
+    {
+        if (count < h || count > w || !pitch)
+            return;
+        if (address == previousRow)
+            return;
+        coverRows = (previousRow + pitch == address || address + pitch == previousRow) ? coverRows + 1 : 1;
+        previousRow = address;
+        if (coverRows >= h / 2)
+            menu = true;
+    }
+    POINT logical(POINT p) const
+    {
+        auto r = bounds();
+        return {LONG(std::clamp((p.x - r.x) * w / r.w, 0.f, float(w - 1))),
+                LONG(std::clamp((p.y - r.y) * h / r.h, 0.f, float(h - 1)))};
+    }
+    POINT physical(POINT p) const
+    {
+        auto r = bounds();
+        return {LONG(std::lround(r.x + p.x * r.w / w)), LONG(std::lround(r.y + p.y * r.h / h))};
+    }
+    std::array<Pixel, 4096> span{}, light{};
+    LARGE_INTEGER lastPaint{};
+    MovieWake pulse;
+    std::vector<Pixel> held;
+    MovieFit heldFit{};
+    bool still = false;
+    template <class Row> void holdStill(Row row)
+    {
+        resetBackdrop();
+        held.resize(720 * 480);
+        for (int y = 0; y < 480; y++)
+        {
+            auto pixels = row(y);
+            for (int x = 0; x < 720; x++)
+                held[y * 720 + x] = rgba(pixels[x], false);
+        }
+        heldFit = {true, false};
+        still = true;
+    }
+    void captureFilm()
+    {
+        if (still || !movie.active || !player)
+            return;
+        const bool previous = !held.empty();
+        held.resize(720 * 480);
+        if (player->draw(held.data(), 720))
+            heldFit = movie;
+        else if (!previous)
+            held.clear();
+    }
+    void retain()
+    {
+        pulse.stop();
+        captureFilm();
+        movie.active = false;
+    }
+    // The bridge owns the picture. A game paint, pause or close changes only
+    // the UI plane until the next decoded image or a return to the room.
+    void composite()
+    {
+        layer.resize(w * h);
+
+        bool film = !examine && title.empty() && !menu && !held.empty();
+        bool holes = std::find(layer.begin(), layer.end(), transparent) != layer.end();
+        roomUI = !examine && title.empty() && hasScene && holes && !film && !movie.active && !menu;
+        for (unsigned i = 0; i < w * h; ++i)
+        {
+            auto pixel = layer[i];
+            layer[i] = pixel == transparent ? 0 : rgba(pixel, roomUI || film);
+        }
+        if (film)
+        {
+            for (unsigned i = 0; i < w * h; ++i)
+            {
+                if (layer[i] != 0xff000000u)
+                    continue;
+                // Keep a soft dark outline around the game's own glyphs.
+                bool outline = (i % w && (layer[i - 1] & 0xffffff)) || (i % w + 1 < w && (layer[i + 1] & 0xffffff)) ||
+                               (i >= w && (layer[i - w] & 0xffffff)) || (i + w < w * h && (layer[i + w] & 0xffffff));
+                layer[i] = outline ? 0xb0000000u : 0;
+            }
+        }
+        if (!examine && !film)
+            drag.draw(layer.data(), w, h);
+        gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
+                    title.empty() ? nullptr : title.data(), examine);
+    }
+    void pump()
+    {
+        if (!player || busy || !movie.active)
+            return;
+        try
+        {
+            if (player->tick())
+                present(false);
+            if (player && player->mode() == 0x20d)
+                retain();
+        }
+        catch (const std::exception &e)
+        {
+            pulse.stop();
+            report("DVD playback error: %s", e.what());
+            movie.active = false;
+            player.reset();
+        }
+    }
+    void present(bool frame)
+    {
+        if (busy || primary.empty() || !window || IsIconic(window))
+            return;
+        busy = true;
+        try
+        {
+            std::copy(primary.begin(), primary.end(), layer.begin());
+            captureFilm();
+            composite();
+            if (frame && flips++ < 3)
+                report("world flip %u overlay key %u", flips, roomUI);
+            last = GetTickCount64();
+        }
+        catch (HRESULT hr)
+        {
+            report("present %08lx", hr);
+        }
+        catch (...)
+        {
+            report("present exception");
+        }
+        busy = false;
+    }
+};
+std::unique_ptr<Display> display;
+constexpr UINT_PTR refresh = 0x114d;
+LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    auto d = display.get();
+    if (!d || hwnd != d->window)
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    auto original = d->original;
+    if (msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE || msg == WM_KILLFOCUS || msg == WM_SETFOCUS)
+        report("window message %x active %d focus %d foreground %d", msg,
+               msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE ? int(LOWORD(wp)) : -1, GetFocus() == hwnd,
+               GetForegroundWindow() == hwnd);
+    if (movieWake && msg == movieWake)
+    {
+        InterlockedExchange(&d->pulse.pending, 0);
+        d->pump();
+        return 0;
+    }
+    if (msg == WM_TIMER && wp == refresh)
+    {
+        if (d->movie.active && d->player && d->player->mode() == 0x20e)
+            d->pump();
+        else if (!d->inFrame && GetTickCount64() - d->last >= 14)
+            d->present(false);
+        return 0;
+    }
+    if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL)
+    {
+        auto p = d->logical({GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});
+        lp = MAKELPARAM(p.x, p.y);
+    }
+    if (msg == WM_NCDESTROY)
+    {
+        d->pulse.stop();
+        KillTimer(hwnd, refresh);
+        SetWindowLongPtrA(hwnd, GWLP_WNDPROC, LONG_PTR(original));
+        d->window = nullptr;
+        // Release D3D resources while the window thread and driver are
+        // still alive. Driver callbacks are unsafe during DLL teardown.
+        d->gpu.disconnect();
+        d->gpu = Gpu{};
+    }
+    return CallWindowProcA(original, hwnd, msg, wp, lp);
+}
+void detach()
+{
+    if (display && display->window)
+    {
+        auto &d = *display;
+        KillTimer(d.window, refresh);
+        if (d.original)
+            SetWindowLongPtrA(d.window, GWLP_WNDPROC, LONG_PTR(d.original));
+    }
+    display.reset();
+}
+Bytes readMap(HFILE file)
+{
+    LONG saved = _llseek(file, 0, FILE_CURRENT);
+    require(saved != -1, "map handle");
+    LONG size = _llseek(file, 0, FILE_END);
+    _llseek(file, saved, FILE_BEGIN);
+    require(size > 32 && size < 64 * 1024 * 1024, "map length");
+    Bytes content(size);
+    _llseek(file, 0, FILE_BEGIN);
+    auto n = _lread(file, content.data(), size);
+    _llseek(file, saved, FILE_BEGIN);
+    require(n == content.size(), "map read");
+    return content;
+}
+} // namespace
+
+#define METHOD extern "C" int __fastcall
+
+#include "preferences.inl"
+// The shipped scan converter receives a hidden result pointer, two spans
+// and ECX's pixel count on the stack. Preserve its original pointer result.
+extern "C" Pixel **__fastcall Scan(P canvas, void *, Pixel **out, Pixel *src, Pixel *dst, unsigned count)
+{
+    auto nativeScan = game<Pixel **(__thiscall *)(P, Pixel **, Pixel *, Pixel *, unsigned)>(0x48d1d0);
+    if (!display || !canvas || !dst || !count || count > 4096 || (unsigned(at<int>(canvas, 16)) + 1) / 8 != 4)
+        return nativeScan(canvas, out, src, dst, count);
+    auto &d = *display;
+    if (src != dst && count >= d.h && d.video && (!d.held.empty() || d.movie.active))
+    {
+        auto p = reinterpret_cast<uintptr_t>(dst);
+        unsigned pitch = at<unsigned>(canvas, 0x14);
+        for (unsigned off : {0x1a9eu, 0x1aa2u})
+        {
+            auto base = at<uintptr_t>(d.video, off);
+            if (base && p >= base && p - base < d.h * pitch)
+                d.observeRow(p, count, pitch);
+        }
+    }
+    auto mode = (at<unsigned short>(canvas, 0x5e) >> 4) & 15;
+    // Parameterized canvas operations selected by 004A3D76.
+    if ((mode != 5 && mode != 7 && mode != 10 && mode != 13 && mode != 14) ||
+        !(d.inFrame || d.roomUI || d.movie.active || !d.held.empty()))
+        return nativeScan(canvas, out, src, dst, count);
+    return blendSpan(canvas, dst, count, d.span.data(), d.light.data(),
+                     [&] { return nativeScan(canvas, out, src, dst, count); });
+}
+// FLC palette entries are XRGB. The spare byte is undefined even when
+// the destination is a canvas that carries our premultiplied coverage.
+// The native converter handles scaling and skips. Preserve skipped pixels
+// and compare the color key using the six significant bits of each legacy palette channel.
+Pixel spritePixel(Pixel before, Pixel after, bool keyed, Pixel key)
+{
+    if (before == after || (keyed && !((after ^ key) & 0xfcfcfc)))
+        return before;
+    return after | 0xff000000u;
+}
+extern "C" Pixel **__fastcall SpriteScan(P canvas, void *edx, Pixel **out, Pixel *src, Pixel *dst, unsigned count)
+{
+    if (!display || !canvas || !dst || !count || count > display->span.size() || at<int>(canvas, 16) != 32 ||
+        (at<unsigned short>(canvas, 0x5e) & 0xf0))
+        return Scan(canvas, edx, out, src, dst, count);
+    // 004A3FE0 selects 0 for a palette fill, 2 for indexed pixels
+    // and 7 for a full RGB32 save-under restore. Leave restores intact.
+    unsigned source = at<unsigned short>(canvas, 0x5e) & 7;
+    if (source != 0 && source != 2)
+        return Scan(canvas, edx, out, src, dst, count);
+    auto old = display->span.data();
+    std::copy_n(dst, count, old);
+    auto ret =
+        game<Pixel **(__thiscall *)(P, Pixel **, Pixel *, Pixel *, unsigned)>(0x48d1d0)(canvas, out, src, dst, count);
+    bool keyed = (at<unsigned short>(canvas, 0x5e) & 8) != 0;
+    Pixel key = at<Pixel>(canvas, 0xd4);
+    for (unsigned i = 0; i < count; i++)
+        dst[i] = spritePixel(old[i], dst[i], keyed, key);
+    return ret;
+}
+// FLC shadow and antialias callbacks bypass Scan. Use the animation's
+// saved background so repeated frames never accumulate opacity.
+Pixel spriteOver(Pixel background, Pixel color, unsigned opacity)
+{
+    if (!opacity)
+        return background;
+    Pixel under = background == transparent ? 0 : background;
+    Pixel rgb = 0;
+    for (unsigned k = 0; k < 24; k += 8)
+        rgb |= ((((color >> k) & 255) * opacity + ((under >> k) & 255) * (255 - opacity) + 127) / 255) << k;
+    return covered(background, rgb, 255 - opacity);
+}
+extern "C" void __cdecl SpriteShadow(Pixel *dst, const Pixel *background)
+{
+    *dst = spriteOver(*background, 0, 128);
+}
+extern "C" void __cdecl SpriteEdge(P anim, unsigned char weight, Pixel *dst, unsigned char index,
+                                   const Pixel *background)
+{
+    auto palette = anim + 0xa8 + 3 * index;
+    Pixel color = palette[0] | (palette[1] << 8) | (palette[2] << 16);
+    unsigned scale = std::max(1u, at<unsigned>(anim, 0x3e0));
+    *dst = spriteOver(*background, color, (std::min<unsigned>(weight, scale) * 255 + scale / 2) / scale);
+}
+extern "C" void __fastcall Painted(P cursor, P)
+{
+    game<void(__fastcall *)(P)>(0x4d39c1)(cursor);
+    if (!display)
+        return;
+    if (display->inFrame || display->busy || !display->window ||
+        GetWindowThreadProcessId(display->window, nullptr) != GetCurrentThreadId())
+        return;
+    auto &d = *display;
+    // Synchronous animations do not pump window timers. Coalesce small
+    // paints without consuming a whole vblank per button or panel step.
+    LARGE_INTEGER now, hz;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&hz);
+    if (((now.QuadPart - d.lastPaint.QuadPart) * 1000 >= 7 * hz.QuadPart &&
+         (!d.movie.active || d.menu || (d.player && d.player->mode() != 0x20e))))
+    {
+        d.lastPaint = now;
+        d.immediate = true;
+        d.present(false);
+        d.immediate = false;
+    }
+}
+// Game viewport setup (00469796) feeds both the projection and the
+// original polygon picker. There is no second widescreen mouse transform.
+extern "C" void __fastcall ViewSize(P, void *, int *x, int *y, int *width, int *height)
+{
+    *x = *y = 0;
+    *width = display ? int(display->w) : 800;
+    *height = display ? int(display->h) : 600;
+}
+METHOD InventoryHit(P panel, void *, int x, int y)
+{
+    if (!display)
+        return 0;
+    auto state = at<int>(panel, 0x90);
+    auto &d = *display;
+    int extent = 223;
+    return (state == 5 || state == 6) && x >= int(d.w) - extent && x < int(d.w) && y >= 0 && y < 136;
+}
+extern "C" P __fastcall Caption(P button, void *, int x, int y, int width, int height, P owner)
+{
+    if (display)
+        x += display->screen().inset();
+    return game<P(__thiscall *)(P, int, int, int, int, P)>(0x49a940)(button, x, y, width, height, owner);
+}
+extern "C" void __fastcall CaptionMove(P button, void *, int x, int y, int width, int height)
+{
+    if (display)
+        x += display->screen().inset();
+    game<void(__thiscall *)(P, int, int, int, int)>(0x49b8be)(button, x, y, width, height);
+}
+extern "C" void __fastcall LookCenter(P cursor, void *, int x, int y)
+{
+    if (display)
+    {
+        x = display->w / 2;
+        y = display->h / 2;
+        P root = *game<P *>(0x53e848);
+        if (root)
+        {
+            at<int>(root, 0x90) = x;
+            at<int>(root, 0x94) = y;
+        }
+    }
+    game<void(__thiscall *)(P, int, int)>(0x4d2973)(cursor, x, y);
+}
+// The notebook substitutes a character JPEG for the preceding clip.
+// Keep that authored pose on the DVD plane, independent of UI dimensions.
+
+extern "C" void __fastcall NotebookStill(P dst, void *, int x, int y, int right, int bottom, P src, int sx, int sy,
+                                         int sr, int sb)
+{
+    if (!display || !dst || !src || at<int>(src, 8) != 720 || at<int>(src, 12) != 480 || at<int>(src, 16) != 32 ||
+        at<int>(dst, 16) != 32 || at<int>(dst, 8) != int(display->w) || at<int>(dst, 12) != int(display->h))
+    {
+        game<void(__thiscall *)(P, int, int, int, int, P, int, int, int, int)>(0x4a92cd)(dst, x, y, right, bottom, src,
+                                                                                         sx, sy, sr, sb);
+        return;
+    }
+    auto &d = *display;
+    d.holdStill([&](int line) { return canvasRow(src, line); });
+    // BeginPaint has locked the primary. Clear its previous backdrop
+    // before Window::Show paints the notebook controls.
+    for (unsigned line = 0; line < d.h; line++)
+        std::fill_n(canvasRow(dst, line), d.w, transparent);
+}
+extern "C" void __fastcall Backdrop(P canvas, void *, int x, int y, int right, int bottom)
+{
+    if (display)
+    {
+
+        right = int(display->w) - 1;
+        bottom = int(display->h) - 1;
+    }
+    game<void(__thiscall *)(P, int, int, int, int)>(0x4a4cfa)(canvas, x, y, right, bottom);
+}
+extern "C" void __fastcall TitleBackdrop(P canvas, void *, int x, int y, int right, int bottom)
+{
+    if (display)
+    {
+        display->resetBackdrop();
+        display->menu = true;
+    }
+    Backdrop(canvas, nullptr, x, y, right, bottom);
+}
+// Preserve the original palette conversion, then separate just the title
+// from the full-width UI. The compositor scales each layer exactly once.
+extern "C" void __fastcall TitleArt(P dst, void *, int x, int y, P src, int l, int t, int r, int b)
+{
+    game<void(__thiscall *)(P, int, int, P, int, int, int, int)>(0x4a820e)(dst, x, y, src, l, t, r, b);
+    if (!display || !src || at<int>(src, 8) != 640 || at<int>(src, 12) != 480 || x < 0 || y < 0 ||
+        unsigned(x + 640) > display->w || unsigned(y + 480) > display->h || at<int>(dst, 16) != 32)
+        return;
+    auto &d = *display;
+    d.title.resize(640 * 480);
+    for (unsigned line = 0; line < d.h; ++line)
+    {
+        auto row = canvasRow(dst, line);
+        if (line >= unsigned(y) && line < unsigned(y + 480))
+            std::transform(row + x, row + x + 640, d.title.begin() + (line - y) * 640,
+                           [](Pixel p) { return rgba(p, false); });
+        std::fill_n(row, d.w, transparent);
+    }
+    report("title 640 x 480, independent backdrop");
+}
+METHOD ExamineModal(P dialog)
+{
+    auto owner = display.get();
+    bool previous = owner && owner->examine;
+    if (owner)
+        owner->examine = !at<int>(dialog, 0x25e) && at<int>(dialog, 0x26e);
+    int result = game<int(__thiscall *)(P)>(0x4c33d8)(dialog);
+    if (owner && display.get() == owner)
+        owner->examine = previous;
+    return result;
+}
+// The recovered Canvas constructors read dimensions, byte stride and depth
+// from their stack-local descriptor. The two surfaces share the same layout.
+using Pixels = std::vector<Pixel>;
+extern "C" void WINAPI DescribeCanvas(Pixels *surface, P desc)
+{
+    auto &d = *display;
+    at<unsigned>(desc, 8) = d.h;
+    at<unsigned>(desc, 12) = d.w;
+    at<unsigned>(desc, 16) = d.w * sizeof(Pixel);
+    at<unsigned>(desc, 84) = 32;
+    at<Pixel *>(desc, 36) = surface->data();
+}
+METHOD BeginCanvas(P canvas, void *, P)
+{
+    auto surface = at<Pixels *>(canvas, 0x7c);
+    auto shared = at<unsigned *>(canvas, 4);
+    if (surface && shared && shared[0])
+    {
+        if (!shared[1])
+            at<Pixel *>(canvas, 0x44) = surface->data();
+        ++shared[1];
+    }
+    return 1;
+}
+METHOD EndCanvas(P canvas, void *, P)
+{
+    auto shared = at<unsigned *>(canvas, 4);
+    if (shared && shared[1])
+        --shared[1];
+    return 0;
+}
+METHOD BindCanvas(P v)
+{
+    if (!display || display->video != v)
+        return E_FAIL;
+    at<Pixels *>(v, 12) = &display->primary;
+    at<Pixels *>(v, 20) = &display->back;
+    at<Pixel *>(v, 0x1a9e) = display->primary.data();
+    at<Pixel *>(v, 0x1aa2) = display->back.data();
+    return S_OK;
+}
+METHOD ReleaseCanvas(P v)
+{
+    if (display && display->video == v)
+    {
+        auto window = display->window;
+        if (window && IsWindow(window))
+            DestroyWindow(window);
+        detach();
+    }
+    at<P>(v, 12) = at<P>(v, 20) = at<P>(v, 0x1a9e) = at<P>(v, 0x1aa2) = nullptr;
+    at<HWND>(v, 0) = nullptr;
+    return 0;
+}
+METHOD Video(P v, void *, HWND window, void *, int, unsigned, unsigned mode)
+{
+    report("video start");
+    detach();
+    at<HWND>(v, 0) = window;
+    at<unsigned>(v, 0x1ac6) = 8;
+    at<unsigned>(v, 0x1ace) = mode;
+    return 0;
+}
+extern "C" void __fastcall ExamineLayout(P dialog, P canvas)
+{
+    int x = (at<int>(canvas, 8) - 640) / 2, y = (at<int>(canvas, 12) - 480) / 2;
+    at<int>(dialog, 0x272) = x;
+    at<int>(dialog, 0x276) = y;
+    report("examination origin %d,%d", x, y);
+}
+// The recovered panel loops set a 10 ms deadline before each step.
+// Both use this monotonic clock and wait without spinning the game thread.
+extern "C" DWORD WINAPI PanelClock()
+{
+    using namespace std::chrono;
+    return DWORD(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+extern "C" DWORD WINAPI PanelWait(DWORD deadline)
+{
+    DWORD now = PanelClock();
+    LONG delay = LONG(deadline - now);
+    if (delay <= 0)
+        return now;
+    struct Timer
+    {
+        HANDLE handle = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                               TIMER_MODIFY_STATE | SYNCHRONIZE);
+        ~Timer()
+        {
+            if (handle)
+                CloseHandle(handle);
+        }
+    };
+    static Timer timer;
+    LARGE_INTEGER due{};
+    due.QuadPart = -10000LL * delay;
+    if (timer.handle && SetWaitableTimer(timer.handle, &due, 0, nullptr, nullptr, FALSE))
+        WaitForSingleObject(timer.handle, delay + 10);
+    else
+        Sleep(delay);
+    return PanelClock();
+}
+// Retain the game's picking and drop coordinates. A move no longer erases
+// the previous item or causes a nested paint between position updates.
+extern "C" void __cdecl DragMove(int x, int y)
+{
+    if (!*game<int *>(0x53c7b8))
+        return;
+    *game<int *>(0x53c784) = x;
+    *game<int *>(0x53c788) = y;
+    x = std::min(std::max(0, x - *game<int *>(0x53c794)), *game<int *>(0x53c79c));
+    y = std::min(std::max(0, y - *game<int *>(0x53c798)), *game<int *>(0x53c7a0));
+    *game<int *>(0x53c7a8) = *game<int *>(0x53c77c) = x;
+    *game<int *>(0x53c7ac) = *game<int *>(0x53c780) = y;
+    if (display)
+    {
+        display->drag.x = x;
+        display->drag.y = y;
+    }
+}
+extern "C" void __cdecl DragShow()
+{
+    if (!*game<int *>(0x53c7b8))
+        return;
+    *game<int *>(0x53c778) = 1;
+    if (display)
+        display->drag = {*game<P *>(0x53c770), *game<int *>(0x53c7a8), *game<int *>(0x53c7ac)};
+}
+extern "C" void __cdecl DragEnd()
+{
+    if (display)
+        display->drag = {};
+    *game<int *>(0x53c778) = 0;
+}
+extern "C" unsigned __cdecl Caps(void *)
+{
+    *game<int *>(0x53ea04) = 1;
+    return 3;
+}
+// The game checks these flags on transitions. DXGI owns the window.
+METHOD CanvasMode(P v, void *, unsigned flags)
+{
+    if (!v || !at<HWND>(v, 0))
+        return E_UNEXPECTED;
+    at<unsigned>(v, 0x1ac6) = flags;
+    at<int>(v, 0x34) = 0;
+    return S_OK;
+}
+METHOD CanvasActivate(P v, void *, unsigned flags, HWND)
+{
+    return CanvasMode(v, nullptr, flags);
+}
+METHOD Mode(P v, void *, int w, int h, int, int, int)
+{
+    at<int>(v, 0x1aae) = w;
+    at<int>(v, 0x1ab2) = h;
+    at<int>(v, 0x1ab6) = 32;
+    at<int>(v, 0x1aba) = at<int>(v, 0x1abe) = 0;
+    return 0;
+}
+METHOD Primary(P v, void *, Pixels **out, unsigned flags)
+try
+{
+    detach();
+    auto d = std::make_unique<Display>();
+    d->video = v;
+    d->window = at<HWND>(v, 0);
+    d->w = at<unsigned>(v, 0x1aae);
+    d->h = at<unsigned>(v, 0x1ab2) = 600;
+    require(d->w && d->w <= 4096 && d->h && d->h <= 4096, "canvas");
+    startDisplay(*d);
+    require(d->w <= 4096, "canvas aspect");
+    at<unsigned>(v, 0x1aae) = d->w;
+    *game<unsigned *>(0x5f4000) = d->w; // first word of .ovdata (link.cjs)
+    d->camera = {0, 0, float(d->w), float(d->h)};
+    d->layer.resize(d->w * d->h);
+    d->held.reserve(720 * 480);
+
+    report("native DVD player, bicubic %d", d->gpu.cubicMovies);
+    d->primary.resize(d->w * d->h);
+    d->back.resize(d->w * d->h);
+    at<int>(v, 0x1aca) = 1;
+    at<int>(v, 0x1ac2) = flags;
+    at<int>(v, 0x1a7e) = 32;
+    at<int>(v, 0x34) = 0;
+    report("primary %u x %u desktop %u x %u MSAA %u", d->w, d->h, d->gpu.width, d->gpu.height, d->gpu.samples);
+    display = std::move(d);
+    BindCanvas(v);
+    if (out)
+        *out = &display->primary;
+    display->original = (WNDPROC)SetWindowLongPtrA(display->window, GWLP_WNDPROC, LONG_PTR(route));
+    SetTimer(display->window, refresh, 10, nullptr);
+    return S_OK;
+}
+catch (HRESULT hr)
+{
+    report("primary failed %08lx", hr);
+    return hr;
+}
+catch (...)
+{
+    report("primary exception");
+    return E_FAIL;
+}
+METHOD Back(P v, void *, Pixels **out, unsigned)
+{
+    if (!display)
+        return E_FAIL;
+    if (FAILED(BindCanvas(v)))
+        return E_FAIL;
+    if (out)
+        *out = &display->back;
+    return 0;
+}
+METHOD Flip(P, void *, unsigned)
+{
+    if (!display)
+        return E_FAIL;
+    auto &d = *display;
+    d.publish();
+
+    d.inFrame = false;
+    d.present(true);
+    return S_OK;
+}
+extern "C" BOOL WINAPI GetPoint(POINT *p)
+{
+    if (!GetCursorPos(p))
+        return FALSE;
+    if (display && display->window)
+    {
+        ScreenToClient(display->window, p);
+        *p = display->logical(*p);
+    }
+    return TRUE;
+}
+extern "C" BOOL WINAPI SetPoint(int x, int y)
+{
+    POINT p{x, y};
+    if (display && display->window)
+    {
+        p = display->physical(p);
+        ClientToScreen(display->window, &p);
+    }
+    return SetCursorPos(p.x, p.y);
+}
+extern "C" BOOL WINAPI Confine(const RECT *r)
+{
+    if (!display || !r || !display->window)
+        return ClipCursor(r);
+    if (r->left <= 0 && r->top <= 0 && r->right >= int(display->w) - 1 && r->bottom >= int(display->h) - 1)
+    {
+        RECT rect{};
+        GetClientRect(display->window, &rect);
+        MapWindowPoints(display->window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
+        return ClipCursor(&rect);
+    }
+    auto a = display->physical({r->left, r->top}), b = display->physical({r->right, r->bottom});
+    ClientToScreen(display->window, &a);
+    ClientToScreen(display->window, &b);
+    RECT clip{a.x, a.y, b.x, b.y};
+    return ClipCursor(&clip);
+}
+
+// Project a wider frustum before the game's BSP clip and projection passes.
+METHOD Camera(P cam, void *, float w, float h, float x, float y, float fov)
+{
+    if (display && w > 0 && h > 0)
+    {
+        auto &d = *display;
+        // The original picks a different horizontal FOV at aspect >1.4.
+        // Preserve the full-height room's vertical angle continuously.
+        fov = d.screen().horizontalFov(1.0471975512f);
+        d.camera = {x, y, w, h};
+        report("camera %.1f %.1f %.1f %.1f fov %.4f", x, y, w, h, fov);
+    }
+    at<int>(cam, 0x3d0) = 1;
+    at<float>(cam, 0x3d4) = fov;
+    at<float>(cam, 0x3d8) = w;
+    at<float>(cam, 0x3dc) = h;
+    at<float>(cam, 0x3e0) = x;
+    at<float>(cam, 0x3e4) = y;
+    return 0;
+}
+METHOD Init(P r)
+{
+    if (!display)
+        return E_FAIL;
+    at<unsigned>(r, 4) = 0;
+    at<unsigned>(r, 12) = 1;
+    at<unsigned>(r, 0x1ac) = display->w;
+    at<unsigned>(r, 0x1b0) = display->h;
+    // Square-only devices trigger 0050B495, which rescales the world and object UVs.
+    at<unsigned>(r, 0x3078) = 0;
+    report("D3D11 raster initialized");
+    return 0;
+}
+METHOD Noop(P)
+{
+    return 0;
+}
+METHOD Option(P, void *, int)
+{
+    return 0;
+}
+METHOD Filter(P, void *, int, int, int)
+{
+    return 0;
+}
+METHOD Bits(P)
+{
+    return 8;
+}
+METHOD Memory(P)
+{
+    return 96 * 1024 * 1024;
+}
+METHOD Budget(P, void *, int)
+{
+    return 96 * 1024 * 1024;
+}
+METHOD ClearMaps(P)
+{
+    if (display)
+    {
+        auto &d = *display;
+        d.gpu.textures = {};
+        d.images = {};
+        d.map = Map{};
+        d.hasScene = false;
+        d.inFrame = false;
+    }
+    return 0;
+}
+METHOD Register(P, void *, P source, unsigned slot, unsigned *handle)
+try
+{
+    auto &d = *display;
+    if (!slot || d.map.data.empty())
+    {
+        d.map.load(readMap(at<HFILE>(source, 0)));
+        at<unsigned>(source, 0x34) = 0;
+        report("map slots %u records %u anim %u", d.map.slots, d.map.records, at<unsigned>(source, 0x68));
+    }
+    require(slot < d.map.slots, "bad slot");
+    auto &image = d.images[slot];
+    image = d.map.texture(slot);
+    d.gpu.upload(slot, image);
+    auto entries = at<P>(source, 0xa4);
+    at<unsigned>(entries, 20 * slot + 4) = 0;
+    if (handle)
+        *handle = slot;
+    if (slot + 1 == d.map.slots)
+        report("uploaded %u materials", slot + 1);
+    return 0;
+}
+catch (std::exception &e)
+{
+    report("slot %u %s", slot, e.what());
+    return E_FAIL;
+}
+catch (HRESULT hr)
+{
+    report("slot %u %08lx", slot, hr);
+    return hr;
+}
+METHOD Begin(P)
+{
+    if (!display)
+        return E_FAIL;
+    auto &d = *display;
+    d.resetBackdrop();
+    d.inFrame = true;
+    std::fill(d.back.begin(), d.back.end(), transparent);
+    return S_OK;
+}
+METHOD Draw(P, void *, const Vertex *v, const int *starts, const int *counts, const short *const *faces, int polys)
+try
+{
+    auto &d = *display;
+    auto &g = d.gpu;
+    g.stream.clear();
+    g.batches.clear();
+    if (polys < 0 || polys > 50000)
+        return E_INVALIDARG;
+    for (int i = 0; i < polys; i++)
+    {
+        if (!faces[i] || starts[i] < 0 || counts[i] < 3)
+            continue;
+        g.triangles(v + starts[i], counts[i], unsigned(faces[i][3]));
+    }
+    if (d.flips < 3)
+        report("polygons %d triangles %u draws %u", polys, unsigned(g.stream.size() / 3), unsigned(g.batches.size()));
+    g.draw(d.camera);
+    d.hasScene = true;
+    return 0;
+}
+catch (HRESULT hr)
+{
+    report("world draw %08lx", hr);
+    return hr;
+}
+catch (...)
+{
+    return E_FAIL;
+}
+METHOD Present(P)
+{
+    if (!display)
+        return E_FAIL;
+    auto &d = *display;
+    d.publish();
+    if (!d.movie.active)
+        d.held.clear();
+    return S_OK;
+}
+extern "C" void WINAPI AfterWorld()
+{
+    auto cursor = []() { return at<P>(*game<P *>(0x53e83c), 0xd4); };
+    game<void(__fastcall *)(P)>(0x4d39c1)(cursor());
+    if (display)
+    {
+        display->inFrame = false;
+        display->present(true);
+    }
+    game<void(__fastcall *)(P)>(0x4d51a7)(cursor());
+}
+// In the indexed profile the game's animator writes byte indices between
+// lock and unlock, and may change palette entries during the same update.
+METHOD Indices(P, void *, unsigned slot, int *pitch)
+{
+    if (!display || slot >= 256 || !pitch)
+        return 0;
+    auto &im = display->images[slot];
+    *pitch = im.w;
+    return reinterpret_cast<int>(im.indices.data());
+}
+METHOD Refresh(P, void *, unsigned slot)
+try
+{
+    if (!display || slot >= 256)
+        return E_INVALIDARG;
+    auto &d = *display;
+    auto &im = d.images[slot];
+    if (!im.w)
+        return E_INVALIDARG;
+    d.gpu.refresh(slot, im);
+    return 0;
+}
+catch (...)
+{
+    return E_FAIL;
+}
+METHOD Palette(P, void *, unsigned slot, const Pixel *entries, unsigned n)
+{
+    if (!display || slot >= 256 || !entries || n > 256)
+        return E_INVALIDARG;
+    std::copy_n(entries, n, display->images[slot].palette.begin());
+    return Refresh(nullptr, nullptr, slot);
+}
+METHOD Slot(P, void *, unsigned id)
+{
+    return id < 256 ? int(id) : -1;
+}
+METHOD Replace(P, void *, unsigned id, P data)
+{
+    if (!display || id >= 256 || !data)
+        return E_INVALIDARG;
+    auto &im = display->images[id];
+    if (at<unsigned>(data, 0) != im.w || at<unsigned>(data, 4) != im.h)
+        return E_INVALIDARG;
+    memcpy(im.indices.data(), at<void *>(data, 32), im.indices.size());
+    return Palette(nullptr, nullptr, id, at<Pixel *>(data, 28), 256);
+}
+// Native DVD player lifecycle.
+extern "C" LONG WINAPI MovieClose()
+{
+    if (display)
+    {
+        display->retain();
+        display->movie = {};
+        display->player.reset();
+    }
+    return 0;
+}
+extern "C" LONG WINAPI MovieOpen(char *path)
+try
+{
+    if (!display || !path || display->w < 720 || display->h < 480)
+        return 1;
+    MovieClose();
+    auto &d = *display;
+    const char *file = path;
+    for (auto p = path; *p; p++)
+        if (*p == '/' || *p == '\\')
+            file = p + 1;
+    d.movie.full = _stricmp(file, "TUTORIAL.VOB") == 0;
+    auto player = std::make_unique<dvd::Stream>();
+    player->open(path);
+    d.player = std::move(player);
+    report("DVD open %s", file);
+    return 0;
+}
+catch (const std::exception &e)
+{
+    report("DVD open failed: %s", e.what());
+    return 1;
+}
+extern "C" LONG WINAPI MovieRun()
+try
+{
+    if (!display || !display->player)
+        return 1;
+    if (!display->movie.active || display->still)
+    {
+        display->roomUI = false;
+        display->resetBackdrop();
+        std::fill(display->primary.begin(), display->primary.end(), transparent);
+    }
+    display->player->run();
+    display->pulse.start(display->window);
+    display->movie.active = true;
+    display->player->tick();
+    display->captureFilm();
+    display->inFrame = false;
+    return 0;
+}
+catch (const std::exception &e)
+{
+    report("DVD run failed: %s", e.what());
+    MovieClose();
+    return 1;
+}
+extern "C" LONG WINAPI MoviePause()
+{
+    if (display && display->player)
+    {
+        display->pulse.stop();
+        display->player->pause();
+    }
+    return 0;
+}
+extern "C" LONG WINAPI MoviePoll(LONG *mode)
+{
+    if (!mode)
+        return E_POINTER;
+    if (display && display->movie.active)
+        display->pump();
+    *mode = display && display->player ? display->player->mode() : 0x20d;
+    return 0;
+}
+extern "C" LONG WINAPI MovieVolume(long v)
+{
+    if (display && display->player)
+        display->player->volume(v);
+    return 0;
+}
+extern "C" LONG WINAPI MovieSeek(DWORD value, int format)
+try
+{
+    if (!display || !display->player)
+        return 1;
+    int64_t t = format ? int64_t(value) * 180
+                       : ((value & 255) * 60 + ((value >> 8) & 255)) * int64_t(dvd::rate) +
+                             ((value >> 16) & 255) * int64_t(6006);
+    display->player->seek(t);
+    return 0;
+}
+catch (const std::exception &e)
+{
+    report("DVD seek failed: %s", e.what());
+    return 1;
+}
+#include "runtime.inl"
+#include "scene_clock.inl"

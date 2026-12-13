@@ -1,0 +1,31 @@
+# Local media, archives, analysis and vendor dependencies
+/toolchains/
+/analysis-work/
+*.iso
+*.zip
+*.gzf
+*.download
+*.exe
+*.dll
+*.lib
+*.obj
+*.exp
+*.pdb
+*.sbr
+*.ilk
+*.map
+*.log
+*.bak
+*.tmp
+.vs/
+build/
+out/
+.env
+.env.*
+*.key
+*.pem
+
+# Earlier checkpoint exports stay on disk
+/batch-*.csv
+!/batch-3700.csv
+!/batch-3344-to-3700.csv

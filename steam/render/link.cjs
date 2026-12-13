@@ -1,0 +1,421 @@
+// Link the recovered Steam code and modern x86 runtime into one executable.
+'use strict'
+const fs = require('node:fs'), path = require('node:path')
+const assert = require('node:assert/strict')
+const {host,finish}=require('./image.cjs')
+const {app,address,symbols}=host()
+const exe = fs.readFileSync(process.argv[2])
+assert.equal(require('node:crypto').createHash('sha256').update(exe).digest('hex'),
+  '5635781f506e953b06df0e28aad2c810bb02d2d64470a158614cbed927e43cfc')
+const methods = [
+  [0x513d74,'TrackDuration'],[0x513e33,'TrackPlay'],[0x513fdf,'TrackUpdate'],
+  [0x500dc0,'RasterCreate'],[0x501055,'RasterDestroy'],[0x502fb4,'DrawRuns'],
+  [0x436065,'ClipOpen'],[0x43631e,'ClipReopen'],[0x436485,'ClipClose'],
+  [0x43699f,'ClipRun'],[0x436aec,'ClipPause'],[0x436b9b,'ClipRun'],
+  [0x436f2f,'ClipPlayAt'],[0x437034,'ClipPlayAt'],[0x437138,'ClipPause'],
+  [0x4371e7,'ClipDone'],[0x4372c2,'ClipFrame'],[0x43749b,'ClipTime'],
+  [0x4376ce,'ClipRect'],[0x437769,'ClipRect'],[0x4378a3,'ClipVolume'],
+  [0x437c31,'ClipWindow'],[0x437fa0,'Noop'],[0x496950,'MediaSetup'],
+  [0x4384bc,'Ready'],[0x438580,'PlayerSurface'],[0x438c40,'Noop'],
+  [0x438cda,'Noop'],[0x438d7f,'Noop'],[0x438db8,'Noop'],[0x438e9d,'Noop'],
+  // The RGB32 FLC constructors share the RGB24 edge routine. Give
+  // only their XRGB branch its own RGBA callback below.
+  [0x4871bb,'SpriteShadow'],
+  [0x40d79a,'AdvancedHelp'],
+  [0x4166da,'MoviesHelp'],
+  [0x47d158,'BasicHelp'],
+  [0x49a8d2,'AudioHelp'],
+  [0x47c566,'BasicInit'], [0x47ce51,'BasicDefaults'],
+  [0x40c22d,'AdvancedInit'], [0x40ca86,'AdvancedCommand'],
+  [0x415fac,'VideoInit'],
+  [0x4e6908, 'Video'], [0x4e7c5e,'ReleaseCanvas'],
+  [0x4e7988,'BindCanvas'],[0x4e7b99,'BindCanvas'],
+  [0x4e7e6d,'Noop'],[0x4e7ee4,'Noop'],[0x4e80a1,'Option'],
+  [0x4ad44c,'BeginCanvas'],[0x4ad512,'EndCanvas'],
+  [0x462fb0, 'Caps'],
+  [0x4e6b1e, 'CanvasActivate'], [0x4e6c09, 'CanvasMode'],
+  [0x4e6ce0, 'Mode'],
+  [0x4e6e29, 'Primary'],
+  [0x4e7088, 'Back'],
+  [0x4e83e6, 'Back'],
+  [0x4e7f97, 'Flip'],
+  [0x50e4b8, 'Camera'],
+  [0x5012b1, 'Init'],
+  [0x506f90, 'Bits'],
+  [0x502f78, 'Option'],
+  [0x502708, 'Option'],
+  [0x5027cb, 'Option'],
+  [0x50283e, 'Filter'],
+  [0x502944, 'Begin'],
+  [0x5031b7, 'Draw'],
+  [0x469796, 'ViewSize'],
+  [0x43f525, 'InventoryHit'],
+  [0x5038e0, 'Present'],
+  [0x503a65, 'Register'],
+  [0x505743, 'ClearMaps'],
+  [0x502426, 'Noop'],
+  [0x50251c, 'Memory'],
+  [0x5024f5, 'Memory'],
+  [0x505ebc, 'Indices'],
+  [0x50608d, 'Refresh'],
+  [0x50619f, 'Palette'],
+  [0x506316, 'Slot'],
+  [0x5063b3, 'Replace'],
+  [0x506697, 'Noop'],
+  [0x5066f8, 'Budget'],
+]
+const cursor = new Map([[0x5997b0,'GetPoint'], [0x599800,'SetPoint'], [0x599768,'Confine']])
+const imports = [...new Set(['SoundLevel','MusicLevel','LoadOptions','AudioInit','AudioCommand','VideoCommand','BasicCommand','MenuSession','MenuFinish','AfterWorld','Caption','CaptionMove','LookCenter','TitleBackdrop','Backdrop','Scan','SpriteScan','SpriteEdge','NotebookStill','Painted',...methods.map(m => m[1]), ...cursor.values()])]
+const u32 = p => exe.readUInt32LE(p), put = (p,v) => exe.writeUInt32LE(v,p)
+const opt = u32(60)+24, base = u32(opt+28), section = u32(opt+56)
+const count = exe.readUInt16LE(opt-18), header = opt+224+40*count
+assert(header+40 <= u32(opt+60))
+const raw = rva => {
+  for(let p=opt+224;p<header;p+=40){
+    const delta = rva-u32(p+12)
+    if(delta>=0 && delta<u32(p+16)) return delta+u32(p+20)
+  }
+  throw Error('Unmapped RVA '+rva.toString(16))
+}
+const code=fs.readFileSync('build/game.text')
+assert.equal(code.length,0x129fc2-0x1000)
+assert(code.equals(exe.subarray(raw(0x1000),raw(0x1000)+code.length)))
+code.copy(exe,raw(0x1000))
+require('./menus.cjs')(exe,raw,opt)
+const align = (x,n) => Math.ceil(x/n)*n
+const data = Buffer.alloc(0x20000)
+let used = 0
+function reserve(n,alignment=4){
+  const offset = align(used,alignment)
+  used = offset+n
+  assert(used<=data.length)
+  return offset
+}
+const logicalWidth=base+section+reserve(4)
+assert.equal(logicalWidth,0x5f4000)
+data.writeUInt32LE(800,0)
+const relocs=new Set(),targets=new Map()
+for(const fn of imports){
+ const index=reserve(4)
+ data.writeUInt32LE(address(fn),index)
+ relocs.add(section+index)
+ targets.set(fn,base+section+index)
+}
+const old=raw(u32(opt+136))
+let calls=0
+for(let p=old;p<old+u32(opt+140);p+=u32(p+4)){
+  const page=u32(p), bytes=u32(p+4)
+  assert(bytes>=8 && p+bytes<=old+u32(opt+140))
+  for(let i=p+8;i<p+bytes;i+=2){
+    const word=exe.readUInt16LE(i)
+    if(!(word>>12)) continue
+    assert.equal(word>>12,3)
+    const rva=page+(word&4095)
+    relocs.add(rva)
+    if(rva>=0x1000 && rva<0x12a000){
+      const a=raw(rva), symbol=cursor.get(u32(a))
+      if(symbol && exe[a-2]===255 && [0x15,0x25].includes(exe[a-1])){
+        put(a,targets.get(symbol))
+        calls++
+      }
+    }
+  }
+}
+assert(calls>0)
+// Remove superseded bodies and their absolute fixups. Preserve shared
+// game entry addresses as small ABI jumps. No old renderer can initialize.
+const removed=[]
+function erase(first,end,label){
+ const p=raw(first-base)
+ assert(end>first&&raw(end-base-1)===p+end-first-1)
+ for(let i=first-base;i<end-base;i++)relocs.delete(i)
+ exe.fill(0,p,p+end-first)
+ removed.push({first,end,label})
+}
+function branch(from,to,op=0xe9){
+ const p=raw(from-base)
+ exe[p]=op
+ exe.writeInt32LE(to-from-5,p+1)
+}
+function redirect(from,to,label){
+ erase(from,to,label)
+ branch(from,to)
+}
+// Keep scene track entry points and retire the accumulating float clock.
+erase(0x51384d,0x5138f1,'legacy key retiming')
+erase(0x513d74,0x513d9b,'scene duration')
+erase(0x513e33,0x514213,'scene play and update')
+// Only D3D11 initializes the game raster. WARP is chosen in Gpu::init.
+erase(0x4606ea,0x46087f,'renderer selection')
+exe.write('c745f002000000',raw(0x4606ea-base),'hex')
+branch(0x4606f1,0x46087f)
+redirect(0x460916,0x460b89,'software fallback')
+redirect(0x461f0a,0x461f69,'software teardown')
+erase(0x4fa701,0x500b30,'software raster')
+erase(0x500cd0,0x500dc0,'software helpers')
+erase(0x500dc0,0x5066c1,'D3D2 raster')
+erase(0x50678e,0x506f30,'D3D2 texture conversion')
+erase(0x506f90,0x506fd1,'texture format')
+erase(0x52f248,0x52f2c0,'software dispatch')
+for(const [a,z] of [[0x462fb0,0x4631d5],[0x4e6908,0x4e8321],[0x4e83e6,0x4e863f],[0x4e89f0,0x4e957b],[0x4ad44c,0x4ad590]])
+ erase(a,z,'retired display setup')
+// Stable linear pixels replace the old surface descriptor and lock protocol.
+for(const end of [0x45f168,0x4a2566]){
+ assert.equal(exe.toString('hex',raw(end-base-8),raw(end-base)),'8b45088b00ff5058')
+ erase(end-8,end,'surface query')
+ branch(end-8,address('DescribeCanvas'),0xe8)
+ exe.fill(0x90,raw(end-base-3),raw(end-base))
+}
+redirect(0x4f7618,0x4f76d7,'room overlay surface lock')
+redirect(0x460037,0x4600d0,'retrace calibration')
+// Keep panel positions, callbacks and 10 ms deadlines. Replace both
+// GetTickCount polling loops with a single wait for their existing deadline.
+for(const site of [0x404bef,0x40572f]){
+ assert.equal(u32(raw(site-base)+2),0x5996c4)
+ erase(site,site+6,'panel clock')
+ branch(site,address('PanelClock'),0xe8)
+ exe[raw(site-base+5)]=0x90
+}
+for(const [site,end,offset] of [[0x405058,0x40506c,0xcc],[0x405751,0x405766,0xa4]]){
+ assert.equal(u32(raw(site-base)+2),0x5996c4)
+ erase(site,end,'panel polling')
+ const p=raw(site-base)
+ exe.fill(0x90,p,p+end-site)
+ exe.set([0xff,0x75,offset],p) // push deadline from the original stack frame
+ branch(site+3,address('PanelWait'),0xe8)
+ if(site===0x405751)exe.set([0x89,0x45,0xb8],p+8) // next step starts at wake time
+}
+// The compositor retains the dragged sprite until the inventory releases
+// it. Remove the old save-under allocation, repaint cycle and retrace delay.
+redirect(0x43fbc1,0x43fbdd,'inventory background allocation')
+erase(0x43fc0d,0x43ff49,'inventory save and restore')
+branch(0x43fc0d,address('DragShow'))
+branch(0x43fd55,address('DragMove'))
+exe[raw(0x43fe7d-base)]=0xc3 // repaint requests no longer hide the item
+branch(0x43ff5f,address('DragEnd'),0xe8)
+redirect(0x43ffa5,0x43ffcf,'inventory background release')
+erase(0x43fff1,0x440177,'inventory room redraw')
+exe[raw(0x43fff1-base)]=0xc3
+erase(0x42a124,0x42a780,'SoftPEG device configuration and restore')
+assert.equal(u32(raw(0x130574)),0x42a5e8)
+relocs.delete(0x130574)
+put(raw(0x130574),0)
+for(const a of [0x42a124,0x42a610])exe[raw(a-base)]=0xc3
+erase(0x496950,0x496d82,'legacy movie capability and matte setup')
+redirect(0x496ef1,0x496eff,'movie type selection')
+erase(0x496f92,0x4971a3,'alternative disc format dispatch')
+erase(0x44d6c0,0x44e8eb,'Video for Windows player')
+erase(0x49d994,0x49da0c,'AVI imports')
+erase(0x46ee70,0x470ce9,'Smacker player')
+erase(0x436065,0x439141,'MCI and legacy DVD device management')
+erase(0x529f51,0x529f96,'Steam DVD and canvas detours')
+for(const site of [0x4bc1b6,0x4bc46f]){
+ erase(site,site+5,'old scan publication')
+ branch(site,address('FinishCanvasScan'))
+}
+for(const a of [0x45d25e,0x45d26b]){
+ // The old skip branch had equivalent byte and time destinations.
+ const p=raw(a-base)
+ assert.equal(u32(p),0x32dacc8)
+ put(p,0xa618)
+}
+// Translate the four game-side creations to one-argument constructors.
+// A pointer to the output slot is already on the stack before the GUID pushes.
+for(const [site,fn] of [[0x4f173a,'CreateMixer'],[0x4f17f2,'CreateListener'],[0x4f2f38,'CreateVoice'],[0x4f2ff3,'CreateVoice']]){
+ const p=raw(site-base)
+ assert.equal(u32(p+2),0x599884)
+ assert(exe[p-15]===0x50&&exe[p-14]===0x68)
+ erase(site-14,site+6,'RSX activation')
+ branch(site-14,address(fn),0xe8)
+ branch(site-9,site+6)
+}
+for(const a of [0x52f040,0x52f060,0x52f070,0x52f0a0,0x52f0c0,0x52f0d0])erase(a,a+16,'legacy audio identifiers')
+// Resolve the score calls into the initialized game data at link time.
+const bindings=new Map()
+let table=0x5411a0
+for(;u32(raw(table-base));table+=36){
+ const p=raw(table-base)
+ const name=exe.toString('ascii',p+4,exe.indexOf(0,p+4))
+ if(symbols.has(name.slice(3))&&name.startsWith('sos'))
+    bindings.set(u32(p),name.slice(3))
+}
+assert.equal(bindings.size,27)
+// The original C wrappers adjust argument widths. Retain only the 27
+// used by the score controller and resolve their calls statically.
+const scoreCalls=[]
+let wrapper=0
+for(let a=0x49db3a;a<0x49e7df;a++){
+ const p=raw(a-base)
+ if(exe.toString('hex',p,p+3)==='558bec')wrapper=a
+ if(exe.readUInt16LE(p)!==0x15ff)continue
+ const name=bindings.get(u32(p+2))
+ if(!name)continue
+ const end=exe.indexOf(Buffer.from('5f5e5bc9','hex'),p+6)
+ assert(wrapper&&end>=0&&end-p<32,name)
+ assert([0xc2,0xc3].includes(exe[end+4]))
+ scoreCalls.push({first:wrapper,end:a+end-p+(exe[end+4]===0xc2?7:5),name})
+ relocs.delete(a+2-base)
+ branch(a,address(name),0xe8)
+ exe[p+5]=0x90
+}
+assert.equal(new Set(scoreCalls.map(c=>c.name)).size,bindings.size)
+let gap=0x49db3a
+for(const call of scoreCalls){
+ if(gap<call.first)erase(gap,call.first,'unused sound API')
+ gap=call.end
+}
+if(gap<0x49e7df)erase(gap,0x49e7df,'unused sound API')
+erase(0x5411a0,table,'dynamic sound lookup')
+erase(0x541fb0,0x541fbc,'SOS library name')
+erase(0x49da10,0x49db3a,'score DLL lifecycle')
+for(const a of [0x49da10,0x49daf5])exe.write('31c0c3',raw(a-base),'hex')
+// Remove stale exception cleanup pointers from the two retired classes.
+for(const a of [...relocs]){
+ if(a>=section)continue
+ const target=u32(raw(a))
+ if((a>=0x133680&&a<0x133770&&target>=0x4fa701&&target<0x5066c1)||((a>=0x12ca00&&a<=0x12cacc||a>=0x13159c&&a<=0x131624)&&target>=0x46ee70&&target<0x470ce9)){
+  put(raw(a),0);relocs.delete(a)
+ }
+}
+for(const [va,symbol] of methods){
+  const rva=va-base, a=raw(rva)
+  if(!removed.some(({first,end})=>va>=first&&va<end))assert.equal(exe.toString('hex',a,a+3),'558bec')
+  for(let i=-3;i<6;i++) assert(!relocs.has(rva+i))
+  exe.writeUInt16LE(0x25ff,a)
+  put(a+2,targets.get(symbol))
+  relocs.add(rva+2)
+}
+{
+  const rva=0x40c2d0-base,a=raw(rva)
+  for(let i=-3;i<6;i++)relocs.delete(rva+i)
+  exe.writeUInt16LE(0x25ff,a)
+  put(a+2,targets.get('SpriteEdge'))
+  relocs.add(rva+2)
+}
+for(const va of [0x485daa,0x4862de,0x486831]){
+  const a=raw(va-base)
+  assert.equal(exe.readUInt32LE(a),0x486ece)
+  assert(relocs.has(va-base))
+  put(a,0x40c2d0)
+}
+// The default resource archive is GRAPHIC8.LS irrespective of legacy
+// VideoMode. Explicit requests for original-only files remain intact.
+{
+  const p=raw(0x45fd2e-base)
+  assert.equal(exe.toString('hex',p,p+6),'0f851c000000')
+  exe.fill(0x90,p,p+6)
+}
+// These are the width terms of (screenWidth - textWidth) / 2.
+// MOV EAX,[width] has the same length and register effects as MOV EAX,800.
+for(const va of [0x44b6cf,0x45cb6b,0x45cc15,0x45d4c0,0x45d4d8,0x45d4f0,0x45d503,
+                 0x45d523,0x45d53e,0x45d577,0x45d58a]){
+  const p=raw(va-base)
+  assert.equal(exe.toString('hex',p-1,p+4),'b820030000')
+  exe[p-1]=0xa1
+  put(p,logicalWidth)
+  relocs.add(va-base)
+}
+// These explicit lookups bypass the default archive for inventory glass,
+// inventory frame and the interaction FLCs. All are present in GRAPHIC8.
+for(const va of [0x53c844,0x53f6e4,0x540344]){
+  const p=raw(va-base)
+  assert.equal(exe.toString('ascii',p,p+11).toUpperCase(),'GRAPHICS.LS')
+  exe.write('GRAPHIC8.LS',p,'ascii')
+}
+// WinMan owns the real screen width. Use its height to select the original
+// art and font profile wherever Steam compared Canvas::width to 640 or 800.
+{
+  const prefix=Buffer.from('a13ce853008b401c817808','hex')
+  let hits=0
+  for(let p=exe.indexOf(prefix);p>=0;p=exe.indexOf(prefix,p+1)){
+    const at=p+prefix.length, value=u32(at)
+    if(value!==640 && value!==800)continue
+    exe[at-1]=12
+    put(at,value*3/4)
+    hits++
+  }
+  assert.equal(hits,37)
+}
+for(const [site,target,name] of [[0x4492d4,0x4c33d8,'ExamineModal'],[0x41ec83,0x4a820e,'TitleArt']]){
+ const p=raw(site-base)
+ assert.equal(exe[p],0xe8)
+ assert.equal(site+5+exe.readInt32LE(p+1),target)
+ branch(site,address(name),0xe8)
+}
+// All examination loaders and redraws use the same pair of dialog offsets.
+erase(0x449016,0x44905c,'fixed examination origin')
+exe.write('89c28b4df0',raw(0x49016),'hex') // EDX = Canvas, ECX = dialog
+branch(0x44901b,address('ExamineLayout'),0xe8)
+branch(0x449020,0x44905c)
+// Keep the original scan converter and layout callbacks callable. The former
+// Present method is already replaced. Use its dead tail for import thunks.
+for(const [va,target,symbol,expected] of [[0x40c2f0,0x4a92cd,'NotebookStill',1],[0x40c2b0,0x4f2b1f,'SoundLevel',2],[0x40c2c0,0x414e2e,'MusicLevel',2],[0x40c2a0,0x46985b,'LoadOptions',3],[0x503950,0x44462f,'MenuSession',1],[0x503960,0x444153,'MenuFinish',18],[0x40c2e0,0x48d1d0,'SpriteScan',26],[0x5038f0,0x48d1d0,'Scan',61],[0x503900,0x49a940,'Caption',2],[0x503910,0x49b8be,'CaptionMove',8],[0x503920,0x4d2973,'LookCenter',1],[0x503930,0x4a4cfa,'Backdrop',5],[0x503940,0x4a4cfa,'TitleBackdrop',1]]){
+  let hits=0
+  for(let p=raw(0x1000),end=raw(0x12a000);p<end;p++){
+    if(exe[p]!==0xe8 || p+0x400c00+5+exe.readInt32LE(p+1)!==target) continue
+    const call=p+0x400c00
+    if(symbol==='NotebookStill' && call!==0x478796)continue
+    if(symbol==='SpriteScan' && (call<0x48866c || call>=0x48d1d0))continue
+    if(symbol==='Caption' && call>=0x41d311)continue
+    if(symbol==='CaptionMove' && call<0x46b29a)continue
+    if(symbol==='TitleBackdrop' && call!==0x41ec1d)continue
+    if(symbol==='Backdrop' && ![0x45ca36,0x45da7f,0x45dc5a,0x45e62a,0x45ec93].includes(call))continue
+    if(symbol==='LookCenter' && call!==0x41df77)continue
+    exe.writeInt32LE(va-(p+0x400c00+5),p+1)
+    hits++
+  }
+  assert.equal(hits,expected)
+  const p=raw(va-base)
+  for(let i=-3;i<6;i++) relocs.delete(va-base+i)
+  exe.writeUInt16LE(0x25ff,p)
+  put(p+2,targets.get(symbol))
+  relocs.add(va-base+2)
+}
+// Preserve the original commands for controls that have not changed.
+// Use the retired advanced initializer for import thunks.
+for(const [slot,target,va,name] of [
+ [0x52df04,0x499407,0x40c260,'AudioInit'],[0x52de40,0x499d51,0x40c270,'AudioCommand'],
+ [0x52d3b0,0x47c9b4,0x40c280,'BasicCommand'],[0x52a8a8,0x41635b,0x40c290,'VideoCommand']]){
+ const p=raw(va-base),v=raw(slot-base)
+ assert.equal(u32(v),target)
+ assert(relocs.has(slot-base))
+ for(let i=-3;i<6;i++)relocs.delete(va-base+i)
+ exe.writeUInt16LE(0x25ff,p)
+ put(p+2,targets.get(name))
+ relocs.add(va-base+2)
+ put(v,va)
+}
+// Notify after the game releases the surface and restore its software cursor.
+{
+  const rva=0x4c7a62-base,p=raw(rva)
+  assert.equal(exe.toString('hex',p,p+10),'e85abf0000e900000000')
+  exe.write('ff150000000090909090',p,'hex')
+  put(p+2,targets.get('Painted'))
+  relocs.add(rva+2)
+}
+// The room loop draws and advances the software pointer after the raster flip.
+{
+  const rva=0x4f7ec9-base, p=raw(rva)
+  assert.equal(exe.toString('hex',p,p+32),'a13ce853008b88d4000000e8e8bafdffa13ce853008b88d4000000e8bed2fdff')
+  for(let i=0;i<32;i++) relocs.delete(rva+i)
+  exe.fill(0x90,p,p+32)
+  exe.writeUInt16LE(0x15ff,p)
+  put(p+2,targets.get('AfterWorld'))
+  relocs.add(rva+2)
+}
+// Both room loaders take animation enabled, regardless of saved preferences.
+for(const va of [0x4f4c50,0x4f599c]){
+  const p=raw(va-base)
+  assert.equal(exe.toString('hex',p,p+6),'8b80a1010000')
+  exe.write('b80100000090',p,'hex')
+}
+for(const a of relocs){
+ if(a>=section)continue
+ const target=u32(raw(a))
+ if(removed.some(({first,end})=>target>=first&&target<end)){
+   assert(exe.readUInt16LE(raw(target-base))===0x25ff,'stale reference at '+(a+base).toString(16)+' to '+target.toString(16))
+ }
+}
+finish({app,exe,data,reserve,section,relocs})
+fs.writeFileSync('build/retired.json',JSON.stringify(removed,null,2))
+console.log({methods:methods.length,cursorCalls:calls,music:bindings.size,retired:removed.reduce((sum,r)=>sum+r.end-r.first,0)})
