@@ -63,7 +63,7 @@ int main(int argc, char **argv)
         CHECK(!InitDriver(nullptr, &driver));
         CHECK(!SetMasterVolume(16));
     }
-    for (auto &f : std::filesystem::directory_iterator("build"))
+    for (auto &f : std::filesystem::directory_iterator("build/scores"))
     {
         if (f.path().extension() != ".HMI")
             continue;

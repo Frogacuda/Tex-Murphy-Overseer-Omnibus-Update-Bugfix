@@ -367,7 +367,7 @@ static void testCue(const char *path, unsigned rate)
         return;
     }
     FILE *wav = nullptr;
-    CHECK(fopen_s(&wav, "cue-review.wav", "wb") == 0);
+    CHECK(fopen_s(&wav, "build/cue-review.wav", "wb") == 0);
     auto tag = [&](const char *p) { CHECK(fwrite(p, 1, 4, wav) == 4); };
     auto word = [&](uint32_t n) { CHECK(fwrite(&n, 4, 1, wav) == 1); };
     uint32_t bytes = uint32_t(demo.size() * 4);

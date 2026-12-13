@@ -13,7 +13,7 @@ if errorlevel 1 exit /b 1
 set "CC=cl /nologo /std:c++17 /MT /O2 /EHsc /W4 /Fo:build\"
 %CC% gpu.cpp test.cpp /Fe:build/RenderTest.exe d3d11.lib dxgi.lib user32.lib
 if errorlevel 1 exit /b 1
-if not defined FF set "FF=build\ffmpeg-7.1.6"
+set "FF=build\ffmpeg-7.1.6"
 copy /Y "%FF%\COPYING.LGPLv2.1" build\OVPlay-LGPL.txt >nul
 if errorlevel 1 exit /b 1
 copy /Y FFmpeg.txt build\OVPlay-FFmpeg.txt >nul

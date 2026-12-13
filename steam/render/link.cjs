@@ -1,6 +1,6 @@
 // Link the recovered Steam code and modern x86 runtime into one executable.
 'use strict'
-const fs = require('node:fs'), path = require('node:path')
+const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const {host,finish}=require('./image.cjs')
 const {app,address,symbols}=host()

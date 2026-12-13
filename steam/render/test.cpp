@@ -120,10 +120,32 @@ void panelTest(unsigned width)
     }
     printf("uniform panel sweep %ux900 passed\n", width);
 }
+static void dictionaryTest()
+{
+    // 9-bit codes, least significant bit first. Exercise dictionary reset,
+    // the self-referential next code and invalid streams.
+    auto packet = [](std::initializer_list<unsigned> codes) {
+        Bytes bytes((9 * codes.size() + 7) / 8);
+        size_t bit = 0;
+        for (unsigned code : codes)
+            for (unsigned j = 0; j < 9; ++j, ++bit)
+                bytes[bit / 8] |= uint8_t(((code >> j) & 1) << (bit % 8));
+        return bytes;
+    };
+    auto valid = packet({256, 65, 258, 256, 66, 257});
+    require(expand(valid.data(), valid.size(), 4) == Bytes{65, 65, 65, 66}, "dictionary reset");
+    for (auto bad : {packet({256, 258, 257}), packet({65, 260, 257}), packet({65, 66}), packet({65, 258, 257})})
+    {
+        try { expand(bad.data(), bad.size(), 2); }
+        catch (const std::runtime_error &) { continue; }
+        throw std::runtime_error("invalid dictionary stream accepted");
+    }
+}
 int main(int argc, char **argv)
 try
 {
     require(argc >= 2, "DATA path");
+    dictionaryTest();
     Map map;
     unsigned rooms = 0, total = 0, decoded = 0;
     for (auto &dir : std::filesystem::directory_iterator(argv[1]))

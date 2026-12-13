@@ -82,6 +82,8 @@ struct Mixer
     void clearRoom();
 
   private:
+    friend struct Output;
+    void configureRate(unsigned requested);
     unsigned hz;
     unsigned lengths[4]{};
     float roomMix = 0, bass1 = 0, bass2 = 0;

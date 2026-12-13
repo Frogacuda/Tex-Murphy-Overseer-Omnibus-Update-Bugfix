@@ -1,10 +1,11 @@
-# Local media, archives, analysis and vendor dependencies
-/toolchains/
-/analysis-work/
+# Build products and local inputs
+build/
+out/
+toolchains/
+analysis-work/
+.vs/
 *.iso
-*.zip
 *.gzf
-*.download
 *.exe
 *.dll
 *.lib
@@ -17,15 +18,13 @@
 *.log
 *.bak
 *.tmp
-.vs/
-build/
-out/
+*.zip
+*.wav
+*.pcm
+*.hmi
+*.HMI
+*.tar.xz
 .env
 .env.*
 *.key
 *.pem
-
-# Earlier checkpoint exports stay on disk
-/batch-*.csv
-!/batch-3700.csv
-!/batch-3344-to-3700.csv

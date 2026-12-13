@@ -392,6 +392,8 @@ try
     require(d.gpu.batches.back().bounded, "cutout edge clamp");
     d.gpu.stream.clear();
     d.gpu.batches.clear();
+    require(Register(nullptr, nullptr, nullptr, 256, nullptr) == E_INVALIDARG, "material bounds");
+    ClearMaps(nullptr);
     ClearMaps(nullptr);
     require(!d.gpu.textures[1] && d.images[1].indices.empty(), "release");
     // Also exercise the 4:3 monitor layout.

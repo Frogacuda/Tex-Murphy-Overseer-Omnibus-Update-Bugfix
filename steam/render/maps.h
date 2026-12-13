@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <memory>
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
@@ -33,16 +34,21 @@ struct Image
 // MAP packets use little-endian LZW codes from 9 through 13 bits.
 inline Bytes expand(const uint8_t *src, size_t size, size_t expected)
 {
-    uint16_t prefix[8192];
-    uint8_t suffix[8192], stack[8192];
+    struct Dictionary
+    {
+        uint16_t prefix[8192];
+        uint8_t suffix[8192], stack[8192];
+    };
+    auto dictionary = std::make_unique<Dictionary>();
+    auto &[prefix, suffix, stack] = *dictionary;
     unsigned width = 9, next = 258, first = 0, old = 0;
     bool have = false;
     Bytes out;
     out.reserve(expected);
-    size_t bit = 0;
-    while (bit + width <= size * 8)
+    uint64_t bit = 0;
+    while (bit + width <= uint64_t(size) * 8)
     {
-        size_t j = bit / 8;
+        size_t j = size_t(bit / 8);
         unsigned bits = src[j];
         if (j + 1 < size)
             bits |= unsigned(src[j + 1]) << 8;
@@ -71,15 +77,16 @@ inline Bytes expand(const uint8_t *src, size_t size, size_t expected)
         }
         while (k >= 258)
         {
-            require(k < next && n < 8191, "broken LZW chain");
+            if (k >= next || k >= 8192 || n >= 8191)
+                throw std::runtime_error("broken LZW chain");
             stack[n++] = suffix[k];
             k = prefix[k];
         }
         first = k;
         require(out.size() + n + 1 <= expected, "long texture");
         out.push_back(uint8_t(k));
-        while (n)
-            out.push_back(stack[--n]);
+        for (unsigned i = 0; i < n; ++i)
+            out.push_back(stack[n - i - 1]);
         if (have && next < 8192)
         {
             prefix[next] = uint16_t(old);

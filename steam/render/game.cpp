@@ -9,13 +9,8 @@
 #include <memory>
 #include <windowsx.h>
 #include <mmsystem.h>
-#if __has_include("../midi/devices.h")
 #include "../midi/devices.h"
 #include "../audio/layout.h"
-#else
-#include "midi/devices.h"
-#include "audio/layout.h"
-#endif
 #include <functional>
 using namespace native;
 static_assert(sizeof(void *) == 4);
@@ -1046,7 +1041,9 @@ METHOD ClearMaps(P)
     {
         auto &d = *display;
         d.gpu.textures = {};
-        d.images = {};
+        // Release each image separately to avoid a 256 KiB stack temporary.
+        for (auto &image : d.images)
+            image = Image{};
         d.map = Map{};
         d.hasScene = false;
         d.inFrame = false;
@@ -1056,6 +1053,8 @@ METHOD ClearMaps(P)
 METHOD Register(P, void *, P source, unsigned slot, unsigned *handle)
 try
 {
+    if (!display || !source || slot >= display->images.size())
+        return E_INVALIDARG;
     auto &d = *display;
     if (!slot || d.map.data.empty())
     {
@@ -1190,7 +1189,10 @@ METHOD Replace(P, void *, unsigned id, P data)
     auto &im = display->images[id];
     if (at<unsigned>(data, 0) != im.w || at<unsigned>(data, 4) != im.h)
         return E_INVALIDARG;
-    memcpy(im.indices.data(), at<void *>(data, 32), im.indices.size());
+    auto indices = at<void *>(data, 32);
+    if (!indices || !at<Pixel *>(data, 28) || im.indices.empty())
+        return E_INVALIDARG;
+    memmove(im.indices.data(), indices, im.indices.size());
     return Palette(nullptr, nullptr, id, at<Pixel *>(data, 28), 256);
 }
 // Native DVD player lifecycle.

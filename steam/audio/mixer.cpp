@@ -168,8 +168,14 @@ const Kernel &kernel()
 }
 constexpr unsigned baseLengths[] = {1151, 1429, 1747, 2017};
 } // namespace
-Mixer::Mixer(unsigned requested) : hz(requested == 44100 ? 44100 : outputRate)
+Mixer::Mixer(unsigned requested)
 {
+    configureRate(requested);
+}
+// Set the output rate before the audio worker starts.
+void Mixer::configureRate(unsigned requested)
+{
+    hz = requested == 44100 ? 44100 : outputRate;
     for (unsigned i = 0; i < 4; i++)
         lengths[i] = (baseLengths[i] * hz + outputRate / 2) / outputRate;
     (void)kernel();

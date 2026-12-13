@@ -1,4 +1,4 @@
-OVPlay uses the FFmpeg 7.1.6 shared libraries avcodec, avformat, avutil and swresample.
+Tex Murphy: Overseer uses the FFmpeg 7.1.6 shared libraries avcodec, avformat, avutil and swresample.
 FFmpeg copyright the FFmpeg developers. This build reports LGPL version 2.1 or later.
 See OVPlay-LGPL.txt for the license. These shared libraries are replaceable.
 FFmpeg comes without warranty. See https://ffmpeg.org/ for details.
@@ -6,7 +6,7 @@ FFmpeg comes without warranty. See https://ffmpeg.org/ for details.
 Upstream source https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz
 SHA-256 d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 No upstream source edits. Build from source in a Visual Studio x86 tools prompt
-with MSYS2 and make. Extract the archive in build and run bash ffbuild.sh.
+with MSYS2 and make. Place the archive in build and run bash ffbuild.sh.
 
 export PATH="/usr/bin:$PATH"
 cd build/ffmpeg-7.1.6

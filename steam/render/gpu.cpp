@@ -184,7 +184,8 @@ void Gpu::init(HWND window, unsigned w, unsigned h, bool warp)
 }
 void Gpu::upload(unsigned slot, const Image &im)
 {
-    require(slot < textures.size() && im.indices.size() == im.w * im.h, "upload");
+    if (slot >= textures.size() || im.indices.size() != uint64_t(im.w) * im.h)
+        throw std::runtime_error("upload");
     keyed[slot] = im.keyed;
     auto pixels = im.rgba();
     auto t = desc(im.w, im.h, color, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
@@ -198,7 +199,8 @@ void Gpu::upload(unsigned slot, const Image &im)
 }
 void Gpu::refresh(unsigned slot, const Image &im)
 {
-    require(slot < textures.size() && textures[slot] && im.indices.size() == im.w * im.h, "refresh");
+    if (slot >= textures.size() || !textures[slot] || im.indices.size() != uint64_t(im.w) * im.h)
+        throw std::runtime_error("refresh");
     ComPtr<ID3D11Resource> texture;
     textures[slot]->GetResource(&texture);
     auto pixels = im.rgba();

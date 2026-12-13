@@ -114,7 +114,7 @@ struct Stream::Impl
         if (wave)
             waveOutReset(wave);
         for (auto &block : buffers)
-            if (block.hdr.dwFlags & WHDR_PREPARED)
+            if (wave && (block.hdr.dwFlags & WHDR_PREPARED))
                 waveOutUnprepareHeader(wave, &block.hdr, sizeof(WAVEHDR));
         buffers.clear();
     }
@@ -124,7 +124,7 @@ struct Stream::Impl
         auto codec = avcodec_find_decoder(par->codec_id);
         ensure(codec, "unsupported DVD codec");
         ctx = avcodec_alloc_context3(codec);
-        ensure(ctx, "codec memory");
+        if (!ctx) throw std::bad_alloc();
         checked(avcodec_parameters_to_context(ctx, par));
         ctx->thread_count = 1;
         ctx->pkt_timebase = input->streams[idx]->time_base;
@@ -136,7 +136,7 @@ struct Stream::Impl
         auto format = av_find_input_format("mpeg");
         ensure(format, "missing MPEG-PS");
         input = avformat_alloc_context();
-        ensure(input, "format memory");
+        if (!input) throw std::bad_alloc();
         input->probesize = 1024 * 1024;
         input->max_analyze_duration = 1500000;
         input->video_codec_id = AV_CODEC_ID_MPEG2VIDEO;

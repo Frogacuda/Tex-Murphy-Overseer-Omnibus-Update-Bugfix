@@ -58,8 +58,8 @@ void Output::Stream::close(bool drain)
     if (!wave) return;
     if (drain)
     {
-        auto start = GetTickCount();
-        while (GetTickCount() - start < 150 && std::any_of(std::begin(pages), std::end(pages),
+        auto start = GetTickCount64();
+        while (GetTickCount64() - start < 150 && std::any_of(std::begin(pages), std::end(pages),
                [](const Page &p) { return (p.header.dwFlags & WHDR_INQUEUE) != 0; }))
             Sleep(1);
     }
@@ -74,8 +74,8 @@ bool Output::start()
 {
     if (thread)
         return true;
-    stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    available = CreateEventW(nullptr, FALSE, TRUE, nullptr);
+    if (!stop) stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!available) available = CreateEventW(nullptr, FALSE, TRUE, nullptr);
     if (!stop || !available)
         return false;
     wchar_t value[32]{};
@@ -109,10 +109,11 @@ bool Output::start()
     if (!rate) return false;
     if (requested && streams[active].channels == 2) trace("5.1 unavailable, using stereo");
     frames = rate / 100;
-    mixer = Mixer(rate);
+    mixer.configureRate(rate);
     mixer.setRoom(decay * .001f, wet * .01f);
     thread = CreateThread(nullptr, 0, pump, this, 0, nullptr);
     if (thread) SetEvent(available);
+    else streams[active].close(false);
     return thread != nullptr;
 }
 DWORD WINAPI Output::pump(void *ptr)
@@ -144,9 +145,8 @@ DWORD WINAPI Output::pump(void *ptr)
             }
         }
         auto &stream = out.streams[out.active];
-        for (auto &unused : stream.pages)
+        for (size_t pageIndex = 0; pageIndex < std::size(stream.pages); ++pageIndex)
         {
-            (void)unused;
             auto &page = stream.pages[index];
             if (page.header.dwFlags & WHDR_INQUEUE)
                 break;

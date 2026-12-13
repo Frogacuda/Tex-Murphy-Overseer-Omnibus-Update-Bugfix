@@ -1,8 +1,12 @@
 const fs=require('fs');
+const path=require('path');
+const output=process.argv[3] || 'build';
+fs.mkdirSync(output,{recursive:true});
 for(const file of ['MUSIC','MUSICTBL']){
 const b=fs.readFileSync(process.argv[2]+'/'+file+'.LS');
 for(let i=0;i<b.readUInt32LE(10);i++){
 let p=b.readUInt32LE(68+17*i),name=b.toString('ascii',55+i*17,68+i*17).split('\0')[0],n=b.readUInt32LE(p+25),data=b.subarray(p+55,p+55+b.readUInt32LE(p+29));
+if(!/^[a-z0-9_ .-]+$/i.test(name)||name==='.'||name==='..')throw Error('Invalid score filename');
 if(b[p+24]){
 let table=[],out=[],width=9,prev=null;
 for(let k=0;k+width<=data.length*8;){
@@ -17,5 +21,5 @@ prev=s;
 } data=Buffer.from(out);
 }
 if(data.length!==n)throw Error(name+' '+n+' '+data.length);
-fs.writeFileSync('build/'+name,data);console.log(name,n);
+fs.writeFileSync(path.join(output,name),data);console.log(name,n);
 }}
