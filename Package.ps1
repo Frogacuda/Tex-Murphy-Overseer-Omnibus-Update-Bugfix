@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
-$dest = [IO.Directory]::CreateDirectory($Destination).FullName
+$dest = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)).FullName
 $zip = Join-Path $dest 'Overseer-Omnibus-Fix.zip'
 if (Test-Path -LiteralPath $zip) { throw "Already exists: $zip" }
 $names = 'Overseer-Omnibus-Fix.exe','Changes.txt','MPEG2-LICENSE.txt',

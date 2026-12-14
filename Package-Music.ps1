@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Destination
 )
 $ErrorActionPreference = 'Stop'
-$dest = [IO.Directory]::CreateDirectory($Destination).FullName
+$dest = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)).FullName
 $zip = Join-Path $dest 'HQMUSIC.zip'
 if (Test-Path -LiteralPath $zip) { throw "Already exists: $zip" }
 $stage = Join-Path $PSScriptRoot ('build/music-' + [guid]::NewGuid())
