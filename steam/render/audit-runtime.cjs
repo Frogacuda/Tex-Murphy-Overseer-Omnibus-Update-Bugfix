@@ -22,6 +22,12 @@ const xml=raw(r(manifestEntry))
 const manifest=bytes.toString('utf8',xml,xml+r(manifestEntry+4))
 assert(manifest.includes('requestedExecutionLevel level="asInvoker"'))
 assert(/<dpiAware[^>]*>true<\/dpiAware>/.test(manifest))
+// The only special WM_SYSCOMMAND case left is SC_KEYMENU. All other
+// requests must reach default processing without mutating focus.
+assert.equal(bytes.toString('hex',raw(0x2b49f),raw(0x2b4ac)),'817da800f100000f8441ffffff')
+assert.equal(bytes[raw(0x2b4ac)],0xe9)
+assert.equal(0x2b4b1+bytes.readInt32LE(raw(0x2b4ad)),0x2b493)
+assert(bytes.subarray(raw(0x2b416),raw(0x2b493)).every(b=>b===0))
 let end=0
 for(const s of sections){
  assert(s.va>=end,s.name)

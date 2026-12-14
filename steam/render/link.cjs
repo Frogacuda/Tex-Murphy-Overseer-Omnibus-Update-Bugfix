@@ -244,7 +244,14 @@ for(const a of [0x45d25e,0x45d26b]){
 // Preserve the application-active flag and the original window procedure's
 // return path. There is no DirectDraw surface to reacquire after Alt-Tab.
 assert.equal(exe.toString('hex',raw(0x2b087),raw(0x2b08c)),'a3fc4e5600')
-
+// SC_TASKLIST and SC_SCREENSAVE are requests, not focus events. Both used
+// to clear the active flag and pause WinMan without a matching activation.
+// Keep SC_KEYMENU dispatch. All other commands use the existing default arm.
+assert.equal(exe.toString('hex',raw(0x2b4ac),raw(0x2b4cb)),
+ '817da830f100000f849fffffff817da840f100000f8450ffffffe9c8ffffff')
+erase(0x42b416,0x42b493,'synthetic system command focus loss')
+erase(0x42b4ac,0x42b4cb,'legacy system command comparisons')
+branch(0x42b4ac,0x42b493)
 erase(0x42b08c,0x42b0fb,'legacy activation and DirectDraw restoration')
 branch(0x42b08c,address('WindowActive'),0xe8)
 branch(0x42b091,0x42b0fb)

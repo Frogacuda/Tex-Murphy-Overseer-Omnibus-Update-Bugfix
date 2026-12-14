@@ -22,7 +22,7 @@ The integrated tests need the installed game data and a working Windows desktop.
 ## Package
 
 ```powershell
-./Package.ps1 -BuildDir './build/native-<guid>' -Destination 'D:/Releases/v0032'
+./Package.ps1 -BuildDir './build/native-<guid>' -Destination 'D:/Releases/v0033'
 ```
 
 The packager checks the executable imports, expected files and SHA-256 hashes before and after ZIP extraction. It refuses to overwrite an existing package. The executable has an embedded manifest. Ship the readme and decoder notices with it.

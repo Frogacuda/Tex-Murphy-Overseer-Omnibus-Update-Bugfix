@@ -647,7 +647,23 @@ try
     MovieVolume(0);
     d.window = hwnd;
     require(!MovieRun() && d.pulse.timer, "movie wake timer");
-
+    require(d.suppressIdleCommand(SC_SCREENSAVE, hwnd) &&
+            d.suppressIdleCommand(SC_SCREENSAVE | 1, hwnd) &&
+            !d.suppressIdleCommand(SC_SCREENSAVE, nullptr) &&
+            !d.suppressIdleCommand(SC_CLOSE, hwnd) &&
+            !d.suppressIdleCommand(SC_MONITORPOWER, hwnd), "foreground movie idle commands");
+    d.inactive = true;
+    require(!d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "inactive movie");
+    d.inactive = false;
+    for (bool *blocked : {&d.menu, &d.examine, &d.still, &d.changingFocus})
+    {
+        *blocked = true;
+        require(!d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "obscured playback");
+        *blocked = false;
+    }
+    MoviePause();
+    require(!d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "paused movie");
+    require(!MovieRun() && d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "resumed movie");
     LARGE_INTEGER hz{}, at{}, prev{};
     QueryPerformanceFrequency(&hz);
     std::vector<double> gaps;
@@ -671,7 +687,8 @@ try
     }
     MoviePoll(&mode);
     require(mode == 0x20d && !d.pulse.timer && !d.held.empty(), "natural end hold");
-
+    require(!d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "idle during dialogue hold");
+    puts("Movie idle handling passed for foreground, background, pause, resume and end hold");
     MovieClose();
     d.window = nullptr;
     DestroyWindow(hwnd);

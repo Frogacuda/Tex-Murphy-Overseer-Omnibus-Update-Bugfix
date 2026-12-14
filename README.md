@@ -4,7 +4,7 @@ This private source tree builds a side-by-side update named Overseer-Omnibus-Fix
 
 [Player guide](distribution/Overseer-Readme.txt) · [Design and maintenance](Design.md) · [Build and package](Building.md) · [Maintenance record](Maintenance.md)
 
-## Omnibus v0032
+## Omnibus v0033
 
 | Area | Original behavior | Windows update |
 |---|---|---|

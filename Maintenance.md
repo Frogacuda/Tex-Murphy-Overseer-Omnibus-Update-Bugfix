@@ -1,4 +1,4 @@
-# Omnibus v0032 maintenance record
+# Omnibus v0033 maintenance record
 
 This checkpoint uses the Steam game logic and a single Windows runtime. The recovered retail routines remain build and comparison inputs. Changes to an original calling convention or object layout require fresh comparison and integration checks.
 
@@ -23,4 +23,4 @@ This checkpoint uses the Steam game logic and a single Windows runtime. The reco
 
 ## Manual checks
 
-Retest music under software rendering load, physical 5.1 output, long unattended playback, focus changes and full campaign progression. The experimental idle handling is outside this checkpoint. Storefront upgrade checks are in the [handoff](Big-Finish-Handoff.md).
+Retest music under software rendering load, physical 5.1 output, long unattended playback, focus changes and full campaign progression. Verify physical sleep and wake separately from screen-saver requests. Storefront upgrade checks are in the [handoff](Big-Finish-Handoff.md).

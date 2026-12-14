@@ -1,4 +1,4 @@
-Overseer Omnibus v0032 decoder notices
+Overseer Omnibus v0033 decoder notices
 MPEG-2 video uses Ittiam Systems libmpeg2 (Apache 2.0), revision 57a679f1e252b2c1f97e32dcdea968837b68aa73.
 Changes include Win32 allocation and threading, SSE2 kernel substitutions, DVD-sized buffers and recovery of damaged rows.
 AC-3 audio uses Phil Schatzmann codec-ac3 (MIT), revision b0fc07e0acf674f38d3d90accd1089c6b19b5e32.

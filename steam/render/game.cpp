@@ -330,7 +330,29 @@ struct Display
     std::array<Pixel, 4096> span{}, light{};
     LARGE_INTEGER lastPaint{};
     MovieWake pulse;
-
+    ULONGLONG nextIdleReset = 0;
+    bool watchingMovie(HWND foreground) const
+    {
+        return window && window == foreground && !inactive && !changingFocus && !menu && !examine &&
+               title.empty() && !still && movie.active && player && player->mode() == 0x20e && !IsIconic(window);
+    }
+    bool suppressIdleCommand(WPARAM command, HWND foreground) const
+    {
+        return (command & 0xfff0) == SC_SCREENSAVE && watchingMovie(foreground);
+    }
+    void movieProgress()
+    {
+        // A periodic idle reset expires naturally on pause, skip, loss of
+        // focus or a stalled decoder. Never change the system power plan.
+        const auto now = GetTickCount64();
+        if (now < nextIdleReset)
+            return;
+        if (watchingMovie(GetForegroundWindow()))
+        {
+            SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+            nextIdleReset = now + 10000;
+        }
+    }
     std::vector<Pixel> held;
     MovieFit heldFit{};
     bool still = false;
@@ -403,7 +425,10 @@ struct Display
         try
         {
             if (player->tick())
+            {
+                movieProgress();
                 present(false);
+            }
             if (player && player->mode() == 0x20d)
                 retain();
         }
@@ -501,7 +526,8 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         report("window message %x active %d focus %d foreground %d", msg,
                msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE ? int(LOWORD(wp)) : -1, GetFocus() == hwnd,
                GetForegroundWindow() == hwnd);
-
+    if (msg == WM_SYSCOMMAND && d->suppressIdleCommand(wp, GetForegroundWindow()))
+        return 0;
     if (movieWake && msg == movieWake)
     {
         InterlockedExchange(&d->pulse.pending, 0);
@@ -1460,7 +1486,8 @@ try
     display->player->run();
     display->pulse.start(display->window);
     display->movie.active = true;
-
+    display->nextIdleReset = 0;
+    display->movieProgress();
     display->player->tick();
     display->captureFilm();
     display->inFrame = false;

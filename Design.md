@@ -24,6 +24,12 @@ The camera can expand horizontally. The interface uses a height-based scale with
 
 The clock advances at 60 fields per second. Audio resampling follows the same speed adjustment. Buffer sizes include every channel, while timestamps and seeks count sample frames. The last presented picture stays available during a dialogue hold. A room or opaque menu replaces it. Fit movies inside the available screen without cropping. Apply brightness after compositing the complete picture.
 
+## Focus during playback
+
+Windows system commands request an action and may leave the game in the foreground. The window procedure passes task switching and ordinary idle requests to Windows. Application activation handles the corresponding focus changes. This also covers static item examinations and dialogue holds.
+
+During visible foreground playback, the player consumes screen-saver requests and periodically resets the display and system idle timers as pictures advance. It makes no persistent power request. Pause, background playback and the final dialogue frame stop the resets.
+
 ## Audio and music
 
 The game supplies mono PCM cues, source positions, orientation, sound radii and listener orientation. [mixer.cpp](steam/audio/mixer.cpp) resamples and mixes them at 44.1 or 48 kHz. Stereo uses equal-power panning, a short far-ear delay and rear damping. The room return approximates a small space without requiring geometry data. Nonpositional narration stays dry. Spatial sounds retain their authored inner radius and use 130% of the authored outer radius for attenuation. The smooth fade to silence continues for half the span between the inner and expanded outer radii. Panning and rear filtering retain the authored distances.

@@ -13,3 +13,7 @@ Two known displaced packs are corrected in memory. Damaged picture rows use refe
 ## Test scope
 
 The inventory checks all 616 Steam movies against movie-fields.csv, with seven damaged audio frames and two repaired packs. The adapter tests cover compositor transitions and the final dialogue hold. ThreadTest blocks file reads for 120 ms per pass, checks buffered presentation and exercises pause, seek and shutdown. A physical surround endpoint and extended playthrough remain manual checks. Test with the supplied movie set only. This is not a general-purpose media player.
+
+## Unattended playback test
+
+Set OVERSEER_LONG_MOVIE_TEST=1 before building to run C26.002 in real time. IdleTest uses a muted message-only window, simulated foreground ownership and a private counter for power requests. It sends a screen-saver command to that window every minute and checks that all seven are consumed during playback. After the last picture it verifies that the same command reaches the fallback handler. No keyboard or mouse input drives the test. The runtime audit checks the linked default system-command path independently.

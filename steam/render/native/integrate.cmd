@@ -18,6 +18,10 @@ link /nologo %b%\reserve.obj %b%\host.obj %b%\game.obj %b%\play.obj %b%\gpu.obj 
 %cc% %r%\test.cpp %b%\gpu.obj /Fe:%b%\RenderTest.exe d3d11.lib dxgi.lib user32.lib || exit /b 1
 %cc% NativeTest.cpp %libs% /Fe:%b%\NativeTest.exe || exit /b 1
 %cc% ThreadTest.cpp %libs% /Fe:%b%\ThreadTest.exe || exit /b 1
+if "%OVERSEER_LONG_MOVIE_TEST%"=="1" (
+    %cc% IdleTest.cpp %b%\music.obj %b%\gpu.obj %b%\play.obj %libs% /Fe:%b%\IdleTest.exe || exit /b 1
+    %b%\IdleTest.exe "%~1\DATA\C26\C26.002" || exit /b 1
+)
 cd native
 node ..\..\..\steam\render\link.cjs "%~1\OVERSEER.EXE" || exit /b 1
 node ..\..\..\steam\render\audit-runtime.cjs || exit /b 1
