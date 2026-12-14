@@ -1,2 +1,5 @@
 # Preserve exact byte content of the VC++ 4.2 recovery tree across checkouts.
 * -text
+
+# Preserve upstream whitespace in the pinned, unmodified decoder.
+steam/midi/dr_flac.h -whitespace

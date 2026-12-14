@@ -23,6 +23,9 @@ struct Picture
         return progressive ? -1 : ((top ? 0 : 1) ^ (index & 1));
     }
 };
+// Translate an already decoded, full-range notebook photo to the active
+// player's presentation colors. Frames returned by draw() already match.
+uint32_t gradeStill(uint32_t rgba);
 struct Stream
 {
     struct Impl;

@@ -42,8 +42,8 @@ void report(const char *fmt, ...)
     fclose(f);
 }
 constexpr Pixel transparent = 0x00111012;
-// The multimedia callback only queues work. All game, decoder and D3D
-// operations stay on the window thread. Coalesce wakes if rendering falls behind.
+// The multimedia callback only queues work. Coalesce wakes if the window
+// thread falls behind. The decoder refills its own queues independently.
 static const UINT movieWake = RegisterWindowMessageA("Overseer.OVLive.MovieWake");
 struct MovieWake
 {
@@ -163,6 +163,7 @@ Pixel *canvasRow(P canvas, int y)
     at<CanvasAddress>(at<P>(canvas, 0), 4)(canvas, &row, 0, y);
     return row;
 }
+
 struct DragOverlay
 {
     P item = nullptr;
@@ -181,7 +182,7 @@ struct DragOverlay
             auto src = row(j);
             auto dst = out + (j + top) * width + (left + first);
             for (int i = first; i < end; i++)
-                if ((src[i] & 0xffffff) != (key & 0xffffff))
+                if (!matchesPaletteKey(src[i], key))
                     dst[i - first] = rgba(src[i], false);
         }
     }
@@ -254,6 +255,7 @@ struct Display
     std::vector<Pixel> layer;
     Rect camera{};
     bool inFrame = false, hasScene = false, busy = false;
+    bool inactive = false, focusApplied = true, changingFocus = false;
     unsigned flips = 0;
     ULONGLONG last = 0;
     WNDPROC original = nullptr;
@@ -270,6 +272,20 @@ struct Display
         return {r.x - ((w - 640) / 2) * scale, r.y - ((h - 480) / 2) * scale, w * scale, h * scale};
     }
     bool roomUI = false, immediate = false;
+    float wheelDegrees = 0;
+    bool roomInput() const
+    {
+        return hasScene && roomUI && !inactive && !changingFocus && !menu && !examine &&
+               title.empty() && !movie.active && held.empty();
+    }
+    bool wheel(WPARAM wp)
+    {
+        if (!roomInput())
+            return false;
+        // Keep fractional deltas from precision wheels and touchpads.
+        wheelDegrees += GET_WHEEL_DELTA_WPARAM(wp) * (4.f / WHEEL_DELTA);
+        return true;
+    }
     Screen screen() const
     {
         return {w, h};
@@ -314,6 +330,7 @@ struct Display
     std::array<Pixel, 4096> span{}, light{};
     LARGE_INTEGER lastPaint{};
     MovieWake pulse;
+
     std::vector<Pixel> held;
     MovieFit heldFit{};
     bool still = false;
@@ -325,7 +342,7 @@ struct Display
         {
             auto pixels = row(y);
             for (int x = 0; x < 720; x++)
-                held[y * 720 + x] = rgba(pixels[x], false);
+                held[y * 720 + x] = dvd::gradeStill(rgba(pixels[x], false));
         }
         heldFit = {true, false};
         still = true;
@@ -356,6 +373,7 @@ struct Display
         bool film = !examine && title.empty() && !menu && !held.empty();
         bool holes = std::find(layer.begin(), layer.end(), transparent) != layer.end();
         roomUI = !examine && title.empty() && hasScene && holes && !film && !movie.active && !menu;
+        if (!roomUI) wheelDegrees = 0;
         for (unsigned i = 0; i < w * h; ++i)
         {
             auto pixel = layer[i];
@@ -399,7 +417,7 @@ struct Display
     }
     void present(bool frame)
     {
-        if (busy || primary.empty() || !window || IsIconic(window))
+        if (busy || inactive || changingFocus || primary.empty() || !window || IsIconic(window))
             return;
         busy = true;
         try
@@ -423,6 +441,55 @@ struct Display
     }
 };
 std::unique_ptr<Display> display;
+// Match the active, busy and paused gates in MotionWindow::Poll.
+bool motionEnabled()
+{
+    P root = *game<P *>(0x53e848);
+    return root && *game<unsigned char *>(0x569630) && !at<int>(root, 0x80) &&
+           !*game<unsigned char *>(0x567735);
+}
+
+extern "C" void __cdecl MIDIWindowActive(int active);
+// WM_ACTIVATEAPP can arrive inside Present or a display-mode change. The
+// window manager owns pointer capture, but DXGI owns the presentation surface.
+extern "C" void __cdecl WindowActive()
+{
+    auto d = display.get();
+    if (!d || !d->window)
+        return;
+    bool active = *game<int *>(0x564efc) != 0;
+    d->inactive = !active;
+    if (!active) d->wheelDegrees = 0;
+    if (d->busy || d->changingFocus || active == d->focusApplied)
+        return;
+    P manager = *game<P *>(0x53e83c);
+    if (!manager || !at<P>(manager, 4) || !at<P>(manager, 0xd4))
+        return;
+    d->changingFocus = true;
+    d->focusApplied = active;
+    MIDIWindowActive(active);
+    P mixer = *game<P *>(0x53e9d0);
+    if (!active)
+    {
+        if (*game<unsigned char *>(0x569630))
+            game<void(__fastcall *)(P)>(0x491a41)(game<P>(0x567630));
+        if (mixer)
+            game<int(__fastcall *)(P)>(0x4f2a1c)(mixer);
+        game<void(__thiscall *)(P)>(0x4c83f8)(manager);
+    }
+    else
+    {
+        *game<int *>(0x53b5fc) = 1;
+        if (mixer)
+            game<int(__fastcall *)(P)>(0x4f29c4)(mixer);
+        game<void(__thiscall *)(P)>(0x4c84da)(manager);
+    }
+    if (display.get() == d)
+    {
+        d->changingFocus = false;
+        d->last = 0;
+    }
+}
 constexpr UINT_PTR refresh = 0x114d;
 LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -434,6 +501,7 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         report("window message %x active %d focus %d foreground %d", msg,
                msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE ? int(LOWORD(wp)) : -1, GetFocus() == hwnd,
                GetForegroundWindow() == hwnd);
+
     if (movieWake && msg == movieWake)
     {
         InterlockedExchange(&d->pulse.pending, 0);
@@ -442,12 +510,18 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     if (msg == WM_TIMER && wp == refresh)
     {
+        if (d->inactive == d->focusApplied)
+            WindowActive();
+        if (display.get() != d || !d->window || d->changingFocus)
+            return 0;
         if (d->movie.active && d->player && d->player->mode() == 0x20e)
             d->pump();
         else if (!d->inFrame && GetTickCount64() - d->last >= 14)
             d->present(false);
         return 0;
     }
+    if (msg == WM_MOUSEWHEEL && d->roomInput() && motionEnabled() && d->wheel(wp))
+        return 0;
     if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL)
     {
         auto p = d->logical({GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});
@@ -495,6 +569,111 @@ Bytes readMap(HFILE file)
 
 #define METHOD extern "C" int __fastcall
 
+// The death script resets the game before the enclosing room update returns.
+// A dirty update must never replace the last playable save with title state.
+namespace
+{
+bool hasSaveScene(P state)
+{
+    // A conversation can start before the player enters any room.
+    return at<unsigned short>(state, state[0x105] ? 0x103 : 0x100) != 0;
+}
+template<class Read>
+int readScene(P state, int flags, Read read)
+{
+    // Probe the payload too, since the original header check accepts a reset
+    // game. Keep the live game intact on a failed read or a cancelled resume.
+    unsigned char staged[0x200b];
+    memcpy(staged, state, sizeof staged);
+    int result = read(staged, flags | 2);
+    state[0x200a] = staged[0x200a]; // Preserve the legacy version error flag.
+    if (result != 0 || !hasSaveScene(staged))
+        return -1;
+    if (flags & 2)
+        memcpy(state + 0x100, staged + 0x100, 0x1f00);
+    return 0;
+}
+}
+METHOD ReadScene(P state, void *, char *name, P header, int flags)
+{
+    return readScene(state, flags, [&](P staged, int mode) {
+        return game<int(__thiscall *)(P, char *, P, int)>(0x4917d6)(staged, name, header, mode);
+    });
+}
+METHOD WriteScene(P state, void *, char *name, char *description)
+{
+    if (!hasSaveScene(state))
+        return -1;
+    return game<int(__thiscall *)(P, char *, char *)>(0x491a9a)(state, name, description);
+}
+// The original client builds ANSI filenames in fixed buffers. Redirect only
+// its writable profiles at the API boundary, leaving Default.ini untouched.
+static bool userProfile(LPCSTR file)
+{
+    if (!file)
+        return false;
+    const char *name = file;
+    for (; *file; ++file)
+        if (*file == '\\' || *file == '/')
+            name = file + 1;
+    return !_stricmp(name, "Tex.ini") || !_stricmp(name, "Sentry.ini");
+}
+
+static std::wstring profileText(LPCSTR text)
+{
+    if (!text)
+        return {};
+    int n = MultiByteToWideChar(CP_ACP, 0, text, -1, nullptr, 0);
+    std::wstring value(n, 0);
+    if (n)
+        MultiByteToWideChar(CP_ACP, 0, text, -1, value.data(), n);
+    return value;
+}
+
+extern "C" HFILE WINAPI SettingsExist(LPCSTR original, LPOFSTRUCT info, UINT flags)
+{
+    const auto &file = settings::path();
+    if (file.empty())
+        return OpenFile(original, info, flags);
+    // A new profile may contain only Sentry and presentation settings.
+    wchar_t section[8]{};
+    return GetPrivateProfileSectionW(L"SYSTEM", section, 8, file.c_str()) ? 1 : HFILE_ERROR;
+}
+
+extern "C" UINT WINAPI ProfileNumber(LPCSTR section, LPCSTR key, INT fallback, LPCSTR file)
+{
+    if (!userProfile(file) || settings::path().empty())
+        return GetPrivateProfileIntA(section, key, fallback, file);
+    return GetPrivateProfileIntW(profileText(section).c_str(), profileText(key).c_str(), fallback,
+                                 settings::path().c_str());
+}
+
+extern "C" DWORD WINAPI ProfileString(LPCSTR section, LPCSTR key, LPCSTR fallback, LPSTR out, DWORD size, LPCSTR file)
+{
+    if (!userProfile(file) || settings::path().empty())
+        return GetPrivateProfileStringA(section, key, fallback, out, size, file);
+    if (!out || !size)
+        return 0;
+    std::vector<wchar_t> value(size);
+    DWORD n = GetPrivateProfileStringW(profileText(section).c_str(), profileText(key).c_str(),
+                                       profileText(fallback).c_str(), value.data(), size, settings::path().c_str());
+    int bytes = 0;
+    while (n && !(bytes = WideCharToMultiByte(CP_ACP, 0, value.data(), n, out, size - 1, nullptr, nullptr)))
+        --n;
+    out[bytes] = 0;
+    return bytes;
+}
+
+extern "C" BOOL WINAPI ProfileWrite(LPCSTR section, LPCSTR key, LPCSTR value, LPCSTR file)
+{
+    if (!userProfile(file))
+        return WritePrivateProfileStringA(section, key, value, file);
+    return !settings::path().empty() &&
+           WritePrivateProfileStringW(section ? profileText(section).c_str() : nullptr,
+                                      key ? profileText(key).c_str() : nullptr,
+                                      value ? profileText(value).c_str() : nullptr, settings::path().c_str());
+}
+
 #include "preferences.inl"
 // The shipped scan converter receives a hidden result pointer, two spans
 // and ECX's pixel count on the stack. Preserve its original pointer result.
@@ -529,7 +708,7 @@ extern "C" Pixel **__fastcall Scan(P canvas, void *, Pixel **out, Pixel *src, Pi
 // and compare the color key using the six significant bits of each legacy palette channel.
 Pixel spritePixel(Pixel before, Pixel after, bool keyed, Pixel key)
 {
-    if (before == after || (keyed && !((after ^ key) & 0xfcfcfc)))
+    if (before == after || (keyed && matchesPaletteKey(after, key)))
         return before;
     return after | 0xff000000u;
 }
@@ -628,6 +807,43 @@ extern "C" void __fastcall CaptionMove(P button, void *, int x, int y, int width
     if (display)
         x += display->screen().inset();
     game<void(__thiscall *)(P, int, int, int, int)>(0x49b8be)(button, x, y, width, height);
+}
+template<class Tick>
+void pitchStep(P scene, unsigned ms, float degrees, Tick tick)
+{
+    if (!ms || !degrees)
+    {
+        tick(scene, ms);
+        return;
+    }
+    // Home/End supply angular velocity. Add a one-tick displacement
+    // through the same integration path, preserving any held key.
+    auto &rate = at<float>(scene, 0x95c);
+    auto &centering = at<int>(scene, 0x948);
+    const float previous = centering ? 0.f : rate;
+    centering = 0;
+    float seconds = ms / 1000.f;
+    float pitch = at<float>(scene, 0x938);
+    float step = std::clamp(pitch + previous * seconds + degrees, -90.f, 90.f) - pitch;
+    rate = step / seconds;
+    tick(scene, ms);
+    rate = previous;
+}
+extern "C" void __fastcall WheelTick(P scene, void *, unsigned ms)
+{
+    auto d = display.get();
+    float degrees = 0;
+    if (d && d->wheelDegrees)
+    {
+        if (!d->roomInput() || !motionEnabled())
+            d->wheelDegrees = 0;
+        else if (ms)
+        {
+            degrees = d->wheelDegrees;
+            d->wheelDegrees = 0;
+        }
+    }
+    pitchStep(scene, ms, degrees, game<void(__thiscall *)(P, unsigned)>(0x4f8614));
 }
 extern "C" void __fastcall LookCenter(P cursor, void *, int x, int y)
 {
@@ -1046,6 +1262,7 @@ METHOD ClearMaps(P)
             image = Image{};
         d.map = Map{};
         d.hasScene = false;
+        d.wheelDegrees = 0;
         d.inFrame = false;
     }
     return 0;
@@ -1243,6 +1460,7 @@ try
     display->player->run();
     display->pulse.start(display->window);
     display->movie.active = true;
+
     display->player->tick();
     display->captureFilm();
     display->inFrame = false;
@@ -1294,5 +1512,6 @@ catch (const std::exception &e)
     report("DVD seek failed: %s", e.what());
     return 1;
 }
+#include "archives.inl"
 #include "runtime.inl"
 #include "scene_clock.inl"

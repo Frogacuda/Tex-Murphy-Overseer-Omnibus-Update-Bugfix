@@ -3,8 +3,9 @@
 param(
     [Parameter(Mandatory)][string]$GameDir,
     [Parameter(Mandatory)][string]$InputRoot,
-    [switch]$ReuseDvd,
-    [switch]$FullMovies
+    [Parameter(Mandatory)][string]$Mpeg2,
+    [Parameter(Mandatory)][string]$Ac3,
+    [switch]$ReuseDvd
 )
 $ErrorActionPreference = 'Stop'
 function Invoke-Checked([string]$Program) {
@@ -13,6 +14,8 @@ function Invoke-Checked([string]$Program) {
 }
 $game = (Resolve-Path -LiteralPath $GameDir).Path
 $inputs = (Resolve-Path -LiteralPath $InputRoot).Path
+$mpeg = (Resolve-Path -LiteralPath $Mpeg2).Path
+$audio = (Resolve-Path -LiteralPath $Ac3).Path
 $exe = Join-Path $game 'OVERSEER.EXE'
 if ((Get-FileHash -LiteralPath $exe).Hash -ne '5635781F506E953B06DF0E28AAD2C810BB02D2D64470A158614CBED927E43CFC') {
     throw 'Build input must be the unmodified Steam executable.'
@@ -31,17 +34,7 @@ try {
     Invoke-Checked ./build/test.exe
     Set-Location ../render
     Invoke-Checked ./build.cmd
-    Invoke-Checked node link.cjs $exe
-    Invoke-Checked node audit-runtime.cjs
-    Invoke-Checked ./build/RenderTest.exe "$game/DATA"
-    Invoke-Checked ./build/AdapterTest.exe "$game/DATA"
-    Invoke-Checked ./build/MovieTest.exe "$game/DATA/ACCELOGO.VOB"
-    $clips = 'ACCELOGO.VOB','C01/C01.022','C26/C26.000','C26/C26.002','C36/C36.000','C44/C44.000',
-        'C47/C47.000','C47/C47.032','C47/C47.033','C51/C51.000','C51/C51.001','C51/C51.002',
-        'C51/C51.006','C54/C54.000','R17/R17.029' | ForEach-Object { Join-Path "$game/DATA" $_ }
-    Invoke-Checked ./build/MovieTest.exe --audio "$game/DATA/C01/C01.000" @clips
-    if ($FullMovies) { Invoke-Checked ./build/MovieTest.exe $game movie-fields.csv all }
-    (Get-FileHash build/Overseer.Current.exe).Hash | Set-Content build/tested.sha256 -Encoding ascii
+    & ./native/Build-Native.ps1 -GameDir $game -Mpeg2 $mpeg -Ac3 $audio
 } finally {
     Pop-Location
 }

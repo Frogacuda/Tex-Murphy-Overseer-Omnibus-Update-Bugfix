@@ -59,7 +59,8 @@ struct Presentation
     static Presentation defaults(bool software)
     {
         Presentation p;
-        p.msaa = p.cubic = !software;
+        p.aniso = p.msaa = p.cubic = !software;
+        p.warp = software;
         return p;
     }
     int screen() const
@@ -88,7 +89,7 @@ struct Presentation
     void apply(Gpu &gpu) const
     {
         gpu.trilinear = trilinear;
-        gpu.anisotropic = aniso;
+        gpu.anisotropic = !gpu.software && trilinear && aniso;
         gpu.cubicMovies = cubic;
         gpu.expandMovieRange = expand;
         gpu.gammaPower = std::exp2((50 - gamma) / 50.f);
@@ -116,7 +117,7 @@ struct MenuSettings
     wchar_t file[MAX_PATH]{};
     Presentation saved, draft;
     std::string midi;
-    bool explicitAA = false, explicitCubic = false;
+    bool explicitCubic = false;
     int number(const wchar_t *key, int fallback) const
     {
         return *file ? int(GetPrivateProfileIntW(L"Presentation", key, fallback, file)) : fallback;
@@ -132,7 +133,6 @@ struct MenuSettings
         }
         if (!saved.trilinear)
             saved.aniso = false;
-        explicitAA = number(L"MSAA", 2) != 2;
         explicitCubic = number(L"Bicubic", 2) != 2;
         saved.gamma = std::clamp(number(L"Gamma", 50), 0, 100);
         saved.mode = std::clamp(number(L"Mode", 2), 0, 2);
@@ -152,7 +152,7 @@ struct MenuSettings
     }
     void start()
     {
-        wcscpy_s(file, outputs::path().c_str());
+        wcscpy_s(file, settings::path().c_str());
         refreshMonitors();
         require(!monitors.empty(), "display enumeration");
         load(Presentation{});
@@ -225,11 +225,24 @@ void basicValues(P dialog)
         modes.push_back(std::to_string(w) + " x " + std::to_string(h));
     fillCombo(item(dialog, 2900), modes, p.resolution());
 }
+// Keep the hardware choices so switching back restores them. The effective
+// state is enforced in the renderer even when a saved profile requests both.
+void hardwareOptions(P dialog)
+{
+    const auto &p = menu.draft;
+    for (int id : {2772, 2773})
+    {
+        checkedItem(dialog, id, !p.warp && (id == 2772 ? p.msaa : p.aniso));
+        if (auto control = item(dialog, id))
+            game<void(__thiscall *)(P)>(p.warp ? 0x4c1102 : 0x4c1081)(control);
+    }
+}
 void advancedValues(P dialog)
 {
     for (auto &p : preferences)
         if (p.control && p.control < 2900)
             checkedItem(dialog, p.control, menu.draft.*p.field);
+    hardwareOptions(dialog);
     checkedItem(dialog, 2767, menu.draft.warp, true);
     checkedItem(dialog, 2768, !menu.draft.warp, true);
     checkedItem(dialog, 2400, !menu.draft.surround, true);
@@ -264,12 +277,17 @@ void place(Display &d, Gpu &gpu, const Presentation &p)
     gpu.clientH = std::max(1L, r.bottom);
     p.apply(gpu);
 }
-void prepare(Gpu &gpu, const Presentation &p, bool automatic)
+void prepare(Gpu &gpu, Presentation &p)
 {
     auto [w, h] = p.size();
-    gpu.allowMSAA = p.msaa;
-    gpu.autoWARP = automatic;
+    gpu.allowMSAA = !p.warp && p.msaa;
     gpu.init(nullptr, w, h, p.warp);
+    if (gpu.software)
+    {
+        p.warp = true;
+        if (!menu.explicitCubic)
+            p.cubic = false;
+    }
     gpu.disconnect();
 }
 bool confirmMode()
@@ -291,7 +309,7 @@ bool tryDisplay(Display &d)
     Gpu next;
     try
     {
-        prepare(next, menu.draft, false);
+        prepare(next, menu.draft);
         for (unsigned slot = 0; slot < d.images.size(); slot++)
             if (d.gpu.textures[slot])
                 next.upload(slot, d.images[slot]);
@@ -339,14 +357,7 @@ void startDisplay(Display &d)
     overseer::requestSurround.store(menu.saved.surround);
     try
     {
-        prepare(d.gpu, menu.saved, !menu.explicitAA);
-        if (d.gpu.software)
-        {
-            if (!menu.explicitAA)
-                menu.saved.msaa = false;
-            if (!menu.explicitCubic)
-                menu.saved.cubic = false;
-        }
+        prepare(d.gpu, menu.saved);
         place(d, d.gpu, menu.saved);
     }
     catch (...)
@@ -356,9 +367,7 @@ void startDisplay(Display &d)
         bool surround = menu.saved.surround;
         menu.saved = Presentation{};
         menu.saved.surround = surround;
-        prepare(d.gpu, menu.saved, true);
-        if (d.gpu.software)
-            menu.saved.cubic = menu.saved.msaa = false;
+        prepare(d.gpu, menu.saved);
         place(d, d.gpu, menu.saved);
     }
     menu.draft = menu.saved;
@@ -435,9 +444,29 @@ extern "C" void __cdecl MusicLevel(int)
     if (*game<unsigned short *>(0x53a88c))
         game<void(__stdcall *)(int)>(0x49e4f3)(midiLevel(config()));
 }
+// The narration slot is reset on each attachment. Puzzle and interface
+// callers start it directly, while room scripts can replace this default
+// with their authored cue level. The mixer applies master gain separately.
+float voiceLevel(P settings)
+{
+    return std::clamp(at<int>(settings, 0x2d), 0, 100) / 100.f;
+}
+void applyVoiceLevel(P mixer, P settings)
+{
+    game<void(__thiscall *)(P, int, float)>(0x4f2cee)(mixer, 10, voiceLevel(settings));
+}
+METHOD AttachNarration(P mixer, void *, P sample)
+{
+    int slot = game<int(__thiscall *)(P, P)>(0x4f21de)(mixer, sample);
+    if (slot == 10)
+        applyVoiceLevel(mixer, config());
+    return slot;
+}
 METHOD SoundLevel(P mixer, void *, float gain)
 {
-    game<void(__thiscall *)(P, float)>(0x4f2b1f)(mixer, at<int>(config(), 0x105) ? 0.f : gain);
+    P settings = config();
+    game<void(__thiscall *)(P, float)>(0x4f2b1f)(mixer, at<int>(settings, 0x105) ? 0.f : gain);
+    applyVoiceLevel(mixer, settings);
     return 0;
 }
 METHOD LoadOptions(P settings, void *, int defaults)
@@ -555,7 +584,7 @@ static int menuHelp(P dialog, const char *text)
 }
 METHOD AdvancedHelp(P dialog)
 {
-    return menuHelp(dialog, "Antialias requests 4x MSAA. Anisotropy enables Trilinear. Turn Trilinear off "
+    return menuHelp(dialog, "Antialias and Anisotropy require hardware rendering. Turn Trilinear off "
                             "for nearest-neighbor textures. 5.1 falls back to stereo on stereo devices.");
 }
 METHOD MoviesHelp(P dialog)
@@ -570,8 +599,9 @@ METHOD BasicHelp(P dialog)
 }
 METHOD AudioHelp(P dialog)
 {
-    return menuHelp(dialog, "Mute both silences effects, voices and movies. Select a Windows MIDI output for music. If "
-                            "none is available, music stays silent.");
+    return menuHelp(dialog, outputs::hasRecordings()
+        ? "Mute both silences effects, voices and movies. Select HQ Remastered or a Windows MIDI output for music."
+        : "Mute both silences effects, voices and movies. Select a Windows MIDI output for music. If none is available, music stays silent.");
 }
 METHOD MenuSession(P owner)
 {
@@ -675,11 +705,15 @@ METHOD AdvancedCommand(P dialog, void *, P sender, int)
     else if (id == 2767 || id == 2768)
     {
         p.warp = id == 2767;
-        p.msaa = !p.warp;
-        checkedItem(dialog, 2772, p.msaa);
+        hardwareOptions(dialog);
     }
     else
     {
+        if (p.warp && (id == 2772 || id == 2773))
+        {
+            hardwareOptions(dialog);
+            return 0;
+        }
         for (auto &pref : preferences)
             if (pref.control && pref.control == id)
                 p.*pref.field = sender[0x84] != 0;

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include "score.h"
 #include "devices.h"
+#include "recorded.h"
 static_assert(sizeof(void *) == 4);
 using namespace score;
 using Clock = std::chrono::steady_clock;
@@ -18,12 +19,14 @@ namespace
 std::mutex gate;
 HMIDIOUT port = nullptr;
 HANDLE worker = nullptr, wake = nullptr;
-bool quit = false, playing = false, paused = false;
+bool quit = false, playing = false, paused = false, inactive = false;
 unsigned level = 100, vol[16], failures = 0;
 size_t cursor = 0;
 Clock::time_point epoch, freeze;
 Trigger trigger = nullptr;
 Song song;
+recorded::Stream stream;
+bool preferRecording = false;
 void log(const char *what, unsigned value)
 {
     char path[MAX_PATH];
@@ -90,21 +93,27 @@ void event(unsigned msg)
 }
 void stop()
 {
+    stream.close();
     playing = paused = false;
     cursor = 0;
     silence();
     if (wake)
         SetEvent(wake);
 }
-bool open()
+bool open(bool fallback = false)
 {
     if (port)
         return true;
-    auto list = outputs::enumerate();
+    auto list = outputs::enumerate(!fallback);
     int selected = outputs::choose(list, outputs::preference().c_str());
     if (selected < 0)
         return true; // Keep song timing and triggers running silently.
     UINT device = list[selected].port;
+    if (device == outputs::recordedPort)
+    {
+        preferRecording = true;
+        return true;
+    }
     MMRESULT rc = midiOutOpen(&port, device, 0, 0, CALLBACK_NULL);
     if (rc && device != MIDI_MAPPER)
     {
@@ -123,6 +132,7 @@ bool open()
 void closePort()
 {
     stop();
+    preferRecording = false;
     if (port)
     {
         midiOutReset(port);
@@ -130,10 +140,29 @@ void closePort()
         port = nullptr;
     }
 }
-using Tick = std::chrono::duration<int64_t, std::ratio<1, 240>>;
+// A failed stream resumes on a real MIDI device at the current score
+// position. Do not replay triggers that the game already processed.
+void restoreControllers()
+{
+    for (size_t i = 0; i < cursor; ++i)
+    {
+        unsigned m = song.events[i].msg;
+        if (m < 0x1000000 && (m & 0xf0) >= 0xb0) event(m);
+    }
+}
+using Tick = std::chrono::duration<int64_t, std::ratio<1, ticksPerSecond>>;
 auto offset(unsigned ticks)
 {
     return std::chrono::duration_cast<Clock::duration>(Tick(ticks));
+}
+void fallbackAt(unsigned frame)
+{
+    log("recording fallback", frame);
+    stream.close();
+    open(true);
+    reset();
+    restoreControllers();
+    epoch = ((paused || inactive) ? freeze : Clock::now()) - offset(frame / recorded::perTick);
 }
 unsigned __stdcall run(void *)
 {
@@ -144,11 +173,24 @@ unsigned __stdcall run(void *)
             std::lock_guard<std::mutex> lock(gate);
             if (quit)
                 return 0;
-            if (playing && !paused)
+            if (playing && !paused && !inactive)
             {
+                if (stream && !stream.pump(level))
+                    fallbackAt(stream.position());
                 while (cursor < song.events.size())
                 {
                     auto e = song.events[cursor];
+                    if (stream)
+                    {
+                        if (e.tick * recorded::perTick > stream.position())
+                        {
+                            delay = stream.pending() ? 5 : 30; // waveOut signals completed blocks.
+                            break;
+                        }
+                        ++cursor;
+                        if (e.msg & 0x1000000) event(e.msg);
+                        continue;
+                    }
                     auto left = epoch + offset(e.tick) - Clock::now();
                     if (left > Clock::duration::zero())
                     {
@@ -268,9 +310,10 @@ API MIDIUnInitDriver(unsigned)
     LOCK;
     CloseHandle(worker);
     worker = nullptr;
+    closePort();
+    stream.release();
     CloseHandle(wake);
     wake = nullptr;
-    closePort();
     song = Song{};
     trigger = nullptr;
     log("output errors", failures);
@@ -310,6 +353,7 @@ API MIDIInitSong(const Byte **desc, unsigned short *handle)
         if (!n || !handle)
             throw "unknown";
         song.parse(*desc, n);
+        if (preferRecording && !song.events.empty()) stream.prepare(song.events.back().tick);
         *handle = 1;
         return 0;
     }
@@ -338,11 +382,26 @@ API MIDIStartSong(unsigned)
     LOCK;
     if (!worker || song.events.empty())
         return 1;
+    if (preferRecording)
+    {
+        closePort();
+        preferRecording = true;
+        unsigned ticks = song.events.back().tick;
+        if (stream.start(ticks, wake))
+            log("recorded ticks", ticks);
+        else
+        {
+            log("recording fallback", ticks);
+            open(true);
+        }
+    }
     reset();
     cursor = 0;
     playing = true;
     paused = false;
     epoch = Clock::now();
+    if (inactive)
+        freeze = epoch;
     SetEvent(wake);
     log("start", song.notes);
     return 0;
@@ -366,27 +425,45 @@ API MIDIResetSong(unsigned, void *)
 {
     return MIDIStopSong(1);
 }
+// A script pause and a background window may overlap. Keep the device
+// and score loaded and move the epoch once for the entire suspended span.
+void setPause(bool script, bool background)
+{
+    bool wasFrozen = paused || inactive;
+    paused = script;
+    inactive = background;
+    if (!playing || wasFrozen == (paused || inactive))
+        return;
+    stream.pause(paused || inactive);
+    if (wasFrozen)
+    {
+        epoch += Clock::now() - freeze;
+        log("resume", unsigned(cursor));
+    }
+    else
+    {
+        freeze = Clock::now();
+        silence();
+        log("pause", unsigned(cursor));
+    }
+    SetEvent(wake);
+}
+extern "C" void __cdecl MIDIWindowActive(int active)
+{
+    LOCK;
+    setPause(paused, !active);
+}
 API MIDIPauseSong(unsigned, unsigned)
 {
     LOCK;
-    if (playing && !paused)
-    {
-        freeze = Clock::now();
-        paused = true;
-        silence();
-        SetEvent(wake);
-    }
+    if (playing)
+        setPause(true, inactive);
     return 0;
 }
 API MIDIResumeSong(unsigned)
 {
     LOCK;
-    if (paused)
-    {
-        epoch += Clock::now() - freeze;
-        paused = false;
-        SetEvent(wake);
-    }
+    setPause(false, inactive);
     return 0;
 }
 API MIDIBranchToSongID(unsigned, Byte id)
@@ -396,15 +473,16 @@ API MIDIBranchToSongID(unsigned, Byte id)
         return 1;
     unsigned tick = song.markers[id];
     silence();
-    // Restore programs and controllers without replaying notes or callbacks.
+    // Advance past earlier events without replaying their callbacks.
     cursor = 0;
     while (cursor < song.events.size() && song.events[cursor].tick < tick)
+        ++cursor;
+    if (stream)
     {
-        unsigned m = song.events[cursor++].msg;
-        if (m < 0x1000000 && (m & 0xf0) >= 0xb0)
-            event(m);
+        if (!stream.branch(tick)) fallbackAt(tick * recorded::perTick);
     }
-    epoch = (paused ? freeze : Clock::now()) - offset(tick);
+    else restoreControllers();
+    epoch = ((paused || inactive) ? freeze : Clock::now()) - offset(tick);
     SetEvent(wake);
     log("branch", id);
     return 0;

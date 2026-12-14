@@ -1,5 +1,6 @@
 // Exercise the x86 adapter with in-memory client records and a real MAP handle.
 #include "game.cpp"
+#include "startup.h"
 #include <filesystem>
 #include <fstream>
 void slideTest(const std::filesystem::path &data)
@@ -38,6 +39,38 @@ void slideTest(const std::filesystem::path &data)
     }
     puts("GRAPHIC8 panels and single widescreen surface passed");
 }
+void profileTest()
+{
+    wchar_t dir[MAX_PATH]{}, tmp[MAX_PATH]{};
+    require(GetTempPathW(MAX_PATH, dir) && GetTempFileNameW(dir, L"ovt", 0, tmp) &&
+            DeleteFileW(tmp) && CreateDirectoryW(tmp, nullptr), "isolated profile");
+    const std::wstring root(tmp);
+    auto legacy = root + L"\\Tex.ini", checker = root + L"\\Sentry.ini", old = root + L"\\Overseer-Presentation.ini";
+    std::ofstream(std::filesystem::path(legacy)) << "[SYSTEM]\nMasterVolume=77\n[MIDI]\nVolume=62\n";
+    std::ofstream(std::filesystem::path(checker)) << "[Sentry]\nCheckerLevel=2\n";
+    std::ofstream(std::filesystem::path(old)) << "[Presentation]\nGamma=113\n[Audio]\nMIDI=Test port\n";
+    auto file = settings::prepare(root, root);
+    require(!file.empty() && SetEnvironmentVariableW(L"LOCALAPPDATA", tmp) && settings::path() == file, "profile path");
+    char name[32]{};
+    require(SettingsExist(nullptr, nullptr, 0) != HFILE_ERROR &&
+            ProfileNumber("SYSTEM", "MasterVolume", 0, "C:\\Game\\TEX.INI") == 77 &&
+            ProfileNumber("MIDI", "Volume", 0, "tex.ini") == 62 &&
+            ProfileNumber("Sentry", "CheckerLevel", 0, "SENTRY.INI") == 2 &&
+            GetPrivateProfileIntW(L"Presentation", L"Gamma", 0, file.c_str()) == 113 &&
+            outputs::preference() == "Test port", "import legacy, checker and modern sections");
+    require(ProfileWrite("SYSTEM", "MasterVolume", "40", "Tex.ini") && outputs::save("Other port") &&
+            settings::prepare(root, root) == file &&
+            ProfileString("SYSTEM", "MasterVolume", "", name, sizeof name, "Tex.ini") == 2 &&
+            !strcmp(name, "40") && outputs::preference() == "Other port" &&
+            GetPrivateProfileIntW(L"SYSTEM", L"MasterVolume", 0, legacy.c_str()) == 77, "restart preserves edits");
+    for (const auto &p : {legacy, checker, old, file})
+        require(DeleteFileW(p.c_str()), "remove test profile");
+    require(settings::prepare(root, root) == file && SettingsExist(nullptr, nullptr, 0) == HFILE_ERROR,
+            "empty profile uses factory settings");
+    require(DeleteFileW(file.c_str()) && RemoveDirectoryW((root + L"\\Overseer").c_str()) &&
+            RemoveDirectoryW(tmp), "remove profile fixture");
+    puts("Profile migration, restart and factory defaults passed");
+}
 void preferenceTest()
 {
     unsigned char settings[512]{};
@@ -50,6 +83,14 @@ void preferenceTest()
     at<int>(settings, 0x105) = 0;
     at<int>(settings, 0x85) = 1;
     require(midiLevel(settings) == 0, "MIDI mute");
+    at<int>(settings, 0x1d) = 90;
+    at<int>(settings, 0x101) = 50;
+    at<int>(settings, 0x2d) = 25;
+    require(voiceLevel(settings) == .25f, "narration independent of effects and master");
+    at<int>(settings, 0x2d) = 0;
+    require(voiceLevel(settings) == 0.f, "silent narration");
+    at<int>(settings, 0x2d) = 100;
+    require(voiceLevel(settings) == 1.f, "full narration");
     MenuSettings m;
     wchar_t dir[MAX_PATH]{};
     require(GetTempPathW(MAX_PATH, dir) && GetTempFileNameW(dir, L"ovp", 0, m.file), "settings test path");
@@ -59,8 +100,11 @@ void preferenceTest()
             "fresh hardware profile");
     m.load(Presentation::defaults(true));
     Gpu gpu;
-    gpu.allowMSAA = false;
+    gpu.allowMSAA = gpu.anisotropic = true;
     gpu.init(nullptr, 128, 128, true);
+    Presentation{}.apply(gpu);
+    require(!gpu.allowMSAA && !gpu.anisotropic && !gpu.anisoClamp && !gpu.anisoRepeat, "WARP hardware options");
+    m.saved.apply(gpu);
     require(gpu.samples == 1 && gpu.software && m.saved.trilinear && !m.saved.cubic && !m.saved.expand,
             "software defaults");
     m.draft = {false, false, true, true};
@@ -89,8 +133,7 @@ void preferenceTest()
             "point cutout");
     gpu.pointRepeat->GetDesc(&desc);
     require(desc.Filter == D3D11_FILTER_MIN_MAG_MIP_POINT && desc.AddressU == D3D11_TEXTURE_ADDRESS_WRAP, "point wrap");
-    gpu.anisoRepeat->GetDesc(&desc);
-    require(desc.Filter == D3D11_FILTER_ANISOTROPIC && desc.MaxAnisotropy == 8, "anisotropic sampler");
+    require(!gpu.anisotropic && gpu.samples == 1, "WARP after settings reload");
     gpu.clientW = 1920;
     gpu.clientH = 1080;
     auto view = gpu.output(800, 600);
@@ -188,11 +231,97 @@ void sceneClockTest()
     require(a.frame == 2 && d.frame == 2, "resume current key");
     puts("Scene clock tests passed");
 }
+static void testWheelPitch()
+{
+    Display d;
+    auto up = MAKEWPARAM(0, WHEEL_DELTA), down = MAKEWPARAM(0, -WHEEL_DELTA);
+    require(!d.wheel(up), "wheel outside room");
+    d.hasScene = d.roomUI = true;
+    require(d.wheel(up) && d.wheelDegrees == 4, "wheel up");
+    require(d.wheel(down) && d.wheelDegrees == 0, "wheel down");
+    for (int i = 0; i < 4; ++i)
+        d.wheel(MAKEWPARAM(0, WHEEL_DELTA / 4));
+    require(d.wheelDegrees == 4, "precision wheel");
+    for (bool *blocked : {&d.inactive, &d.menu, &d.examine, &d.movie.active})
+    {
+        *blocked = true;
+        require(!d.wheel(up) && d.wheelDegrees == 4, "wheel blocked");
+        *blocked = false;
+    }
+    unsigned char scene[0xa00]{};
+    auto &pitch = at<float>(scene, 0x938);
+    auto &speed = at<float>(scene, 0x95c);
+    auto &center = at<int>(scene, 0x948);
+    auto tick = [](P s, unsigned ms) {
+        at<float>(s, 0x938) += at<float>(s, 0x95c) * (ms / 1000.f);
+    };
+    for (unsigned ms : {8u, 16u, 33u, 100u})
+    {
+        pitch = -12;
+        speed = 45;
+        pitchStep(scene, ms, d.wheelDegrees, tick);
+        require(std::abs(pitch - (-8 + 45*ms/1000.f)) < .001f && speed == 45, "wheel plus Home");
+        pitch = 0;
+        center = 1;
+        pitchStep(scene, ms, -4, tick);
+        require(!center && speed == 0 && std::abs(pitch + 4) < .001f, "cancel auto center");
+        pitch = 89;
+        pitchStep(scene, ms, 8, tick);
+        require(std::abs(pitch - 90) < .001f && speed == 0, "pitch limit");
+    }
+    puts("Wheel pitch direction, precision, input gates, timing and keyboard coexistence passed");
+}
 int main(int argc, char **argv)
 try
 {
     require(argc == 2, "DATA path");
+    OSVERSIONINFOA os{};
+    os.dwPlatformId = VER_PLATFORM_WIN32_NT;
+    os.dwMajorVersion = 10;
+    require(!startup::legacyWindows(os, nullptr) &&
+            !startup::legacyWindows(os, L"~ RUNASADMIN WINXPSP3 DISABLETHEMES  ") &&
+            !startup::legacyWindows(os, L"WIN950 XWIN98"), "unrelated compatibility settings");
+    require(startup::legacyWindows(os, L"~ WIN95 RUNASADMIN") &&
+            startup::legacyWindows(os, L"\twin98 "), "launcher compatibility flags");
+    os.dwPlatformId = VER_PLATFORM_WIN32_WINDOWS;
+    os.dwMajorVersion = 4;
+    require(startup::legacyWindows(os, nullptr), "Windows 95 version emulation");
+    ArchiveRecord archive{};
+    archive.references = 2;
+    require(finishArchive(nullptr, &archive, false) == 0 && archive.references == 1, "shared archive close");
+    memset(archive.directory, 'x', sizeof(archive.directory));
+    require(finishArchive(nullptr, &archive, false) == -1, "unterminated archive path");
+    puts("Compatibility mode and archive lifetime checks passed");
+
+    {
+        unsigned char state[0x200b]{};
+        require(!hasSaveScene(state), "death reset must not overwrite autosave");
+        state[0x100] = 18;
+        state[0x2000] = 42;
+        auto reset = [](P p, int) {
+            memset(p + 0x100, 0, 0x1f00);
+            p[0x1c9] = 1;
+            return 0;
+        };
+        require(readScene(state, 1, reset) == -1 && readScene(state, 3, reset) == -1 &&
+                state[0x100] == 18, "discard reset checkpoint");
+        auto conversation = [](P p, int flags) {
+            p[0x100] = 0;
+            p[0x103] = 19;
+            p[0x105] = 1;
+            return flags == 3 ? 0 : -1;
+        };
+        require(!readScene(state, 1, conversation) && state[0x100] == 18, "probe is non-destructive");
+        require(!readScene(state, 3, conversation) && state[0x103] == 19 && state[0x2000] == 42,
+                "restore dialogue before room entry");
+        require(readScene(state, 3, [](P p, int) { p[0x103] = 3; return -1; }) == -1 &&
+                state[0x103] == 19, "failed read preserves active game");
+        require(!readScene(state, 3, [](P p, int) { p[0x105] = 0; p[0x100] = 9; return 0; }) &&
+                state[0x100] == 9, "restore room");
+        puts("death reset, resume probe and transactional scene load passed");
+    }
     sceneClockTest();
+    profileTest();
     preferenceTest();
     std::array<unsigned char, 0x1ad0> videoState{};
     auto video = videoState.data();
@@ -266,6 +395,21 @@ try
         Pixel colors[3] = {key, 0x112233, 0x546789};
         alignas(4) unsigned char indices[] = {0, 1, 0, 2, 1, 2, 0, 0};
         Pixel sprite[2][3] = {{key, 0x112233, key}, {0x546789, 0x112233, 0x546789}};
+        // The cursor sheet can use full RGB magenta over a six-bit inventory key.
+        // Preserve both the underlying item and the clear edge of the UI layer.
+        for (bool indexed : {false, true})
+        {
+            Pixel sheet[] = {0, 0xffff00ff, 0x55fc00fc, 0xff00fb, 0xfdfcfb};
+            alignas(4) unsigned char ids[] = {0, 1, 2, 3, 4};
+            Pixel row[] = {0xff336699, 0, 0, 0};
+            DragOverlay::blit(row, 4, 1, 0, 0, 4, 1, key, [&](int) {
+                return DragOverlay::SpriteRow{indexed ? reinterpret_cast<Pixel *>(ids) : sheet,
+                                              indexed ? sheet : nullptr, 1};
+            });
+            require(row[0] == 0xff336699 && !row[1] && row[2] == rgba(sheet[3], false) &&
+                        row[3] == rgba(sheet[4], false),
+                    "drag cursor mask, adjacent color and hotspot");
+        }
         for (int pass = 0; pass < 6; pass++)
         {
             Pixel background = 0xff100000 + pass;
@@ -297,6 +441,7 @@ try
     at<HFILE>(record.data(), 0) = file;
     at<P>(record.data(), 0xa4) = slots.data();
     _llseek(file, 11, FILE_BEGIN);
+    testWheelPitch();
     display = std::make_unique<Display>();
     auto &d = *display;
     d.w = Screen::forMonitor(1600, 900, 600).w;
@@ -428,8 +573,8 @@ try
     auto pixels = d.gpu.readback();
     require(std::count_if(pixels.begin(), pixels.end(), [](Pixel p) { return (p & 0xffffff) > 0; }) > 10000,
             "movie pixels");
-    // Use the exact paused picture as an XRGB still. The GPU result
-    // must not shift or shrink at the transition to a notebook overlay.
+    // Use the paused picture as test input for the JPEG path. The reference
+    // applies the decoder grade once before fitting the same pixels.
     auto photo = d.held;
     for (auto &texel : photo)
         texel = rgba(texel, false);
@@ -440,6 +585,9 @@ try
         d.w = Screen::forMonitor(client, 900, 600).w;
         d.resetBackdrop();
         d.captureFilm();
+        require(d.held.size() == photo.size(), "paused movie dimensions");
+        for (auto &texel : d.held)
+            texel = dvd::gradeStill(texel);
         d.layer.assign(d.w * d.h, transparent);
         d.composite();
         auto reference = d.gpu.readback();
@@ -499,6 +647,7 @@ try
     MovieVolume(0);
     d.window = hwnd;
     require(!MovieRun() && d.pulse.timer, "movie wake timer");
+
     LARGE_INTEGER hz{}, at{}, prev{};
     QueryPerformanceFrequency(&hz);
     std::vector<double> gaps;
@@ -522,6 +671,7 @@ try
     }
     MoviePoll(&mode);
     require(mode == 0x20d && !d.pulse.timer && !d.held.empty(), "natural end hold");
+
     MovieClose();
     d.window = nullptr;
     DestroyWindow(hwnd);

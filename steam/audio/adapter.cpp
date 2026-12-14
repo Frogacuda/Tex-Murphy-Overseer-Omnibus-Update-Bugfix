@@ -218,7 +218,8 @@ struct Channel final : Object<Channel, Emitter>, Client
         if (!v)
             return E_UNEXPECTED;
         Guard g(engine->out.lock);
-        v->flush(notify);
+        // A cancelled packet is not a request to refill its old slot.
+        v->flush(nullptr);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE submit(const Clip *b) override
@@ -232,6 +233,9 @@ struct Channel final : Object<Channel, Emitter>, Client
                 notify(b->signal);
             return S_OK;
         }
+        // Discard an unconsumed notification from the previous playback.
+        if (b->signal)
+            ResetEvent(b->signal);
         if (!v->submit({b->pcm, b->bytes / 2, b->signal}))
         {
             trace("queue full %d", id);
@@ -260,6 +264,118 @@ template <class T> HRESULT createLocal(void **out)
     return *out ? S_OK : E_OUTOFMEMORY;
 }
 } // namespace overseer
+
+// The client owns two decode buffers per voice. Serialize starts, stops and
+// refills with the same recursive critical section used by its SQSH decoder.
+// Never hold the output mutex across a call back into the client.
+namespace overseer
+{
+using Record = unsigned char *;
+template<class T> static T &field(Record p, size_t offset)
+{
+    return *reinterpret_cast<T *>(p + offset);
+}
+template<class T> static T client(unsigned address)
+{
+    return reinterpret_cast<T>(reinterpret_cast<Record>(GetModuleHandleW(nullptr)) + address - 0x400000);
+}
+struct PlaybackLock
+{
+    CRITICAL_SECTION *lock;
+    explicit PlaybackLock(Record mixer) :
+        lock(field<int>(mixer, 0x100) ? client<CRITICAL_SECTION *>(0x5952e0) : nullptr)
+    {
+        if (lock)
+            EnterCriticalSection(lock);
+    }
+    ~PlaybackLock()
+    {
+        if (lock)
+            LeaveCriticalSection(lock);
+    }
+};
+using Control = void(__thiscall *)(Record, int);
+extern "C" void __fastcall StartCue(Record mixer, void *, int index)
+{
+    PlaybackLock guard(mixer);
+    client<Control>(0x4f24af)(mixer, index);
+}
+extern "C" void __fastcall StopCue(Record mixer, void *, int index)
+{
+    PlaybackLock guard(mixer);
+    client<Control>(0x4f258e)(mixer, index);
+}
+extern "C" void __fastcall PauseCue(Record mixer, void *, int index)
+{
+    PlaybackLock guard(mixer);
+    client<Control>(0x4f26ed)(mixer, index);
+}
+extern "C" void __fastcall ResumeCue(Record mixer, void *, int index)
+{
+    PlaybackLock guard(mixer);
+    client<Control>(0x4f27da)(mixer, index);
+}
+
+extern "C" DWORD WINAPI AudioRefill(void *context)
+{
+    auto mixer = static_cast<Record>(context);
+    auto events = reinterpret_cast<HANDLE *>(mixer + 0x4c);
+    for (;;)
+    {
+        DWORD event = WaitForMultipleObjects(34, events, FALSE, INFINITE);
+        if (event >= 33)
+            return 0;
+        if (event >= 22)
+            continue;
+        PlaybackLock guard(mixer);
+        int index = event / 2, slot = event & 1;
+        Record cue = field<Record>(mixer, 0xc + index * 4);
+        if (!cue || field<int>(cue, 0x40a4) != 1)
+            continue;
+        auto channel = static_cast<Channel *>(field<Emitter *>(cue, 0x40c8));
+        bool pending;
+        {
+            Guard output(channel->engine->out.lock);
+            // A stop and restart may have overtaken this wake-up.
+            if (channel->v->owns(events[event]))
+                continue;
+            pending = channel->v->pending() != 0;
+        }
+        auto &offset = field<unsigned>(cue, 0x38);
+        auto &remaining = field<int>(cue, 0x44);
+        auto action = nextPacket(offset, field<unsigned>(cue, 0x34), index == 10,
+                                 field<int>(cue, 0x40), remaining, pending);
+        if (action == PacketAction::drain)
+            continue;
+        if (action == PacketAction::repeat)
+        {
+            offset = 0;
+            trace("loop %d slot %d queued %d", index, slot, int(pending));
+        }
+        if (action != PacketAction::finish)
+        {
+            client<Control>(index == 10 ? 0x4f33d6 : 0x4f3214)(cue, slot);
+            continue;
+        }
+        client<Control>(0x4f258e)(mixer, index);
+        if (index != 10)
+        {
+            int next = field<int>(cue, 0x48);
+            if (next != -1)
+                client<Control>(0x4f24af)(mixer, next);
+            if (field<unsigned>(cue, 0x30) & 1)
+                field<int>(cue, 0x40a4) = 3;
+        }
+    }
+}
+extern "C" BOOL WINAPI JoinAudioRefill(HANDLE thread)
+{
+    // The client signalled shutdown. Finish before it closes the event array.
+    WaitForSingleObject(thread, INFINITE);
+    return CloseHandle(thread);
+}
+} // namespace overseer
+
 extern "C" HRESULT WINAPI CreateMixer(void **out)
 {
     return overseer::createLocal<overseer::Engine>(out);

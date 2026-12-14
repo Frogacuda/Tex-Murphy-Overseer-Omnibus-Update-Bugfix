@@ -1,27 +1,20 @@
-TEX MURPHY — OVERSEER
-Windows update 1.0 • Steam edition
+TEX MURPHY - OVERSEER
+Omnibus Fix v0032 for Windows
 
-This update uses your installed Steam game and its original artwork, movies,
-music and save files. It includes the video decoder. You do not need to
-install a codec pack, Intel RSX, a Glide wrapper or a separate MIDI driver.
+This update uses your installed game data. The program is based on the
+Steam edition. It includes the video decoder and requires no codec pack,
+Intel RSX, Glide wrapper or separate MIDI driver.
 
 INSTALL
 
-1. Close Overseer. In Steam, open the game's Manage menu and choose Browse
-   local files. Back up your saves and the original OVERSEER.EXE outside
-   the game folder. Keep a copy of any pre-existing files with matching names.
-2. Extract the entire ZIP into the folder containing OVERSEER.EXE. Allow
-   Windows to replace the executable. Leave the four included DLL files
-   beside it. Keep the original DATA folder and all other game files.
-3. Right-click OVERSEER.EXE, choose Properties and open Compatibility.
-   The Steam installer may have enabled Windows 95 compatibility and
-   Run this program as an administrator. Note the old settings, clear those
-   two options and any legacy display overrides for this game, then Apply.
-   Launch from Steam or open OVERSEER.EXE directly.
+1. Close Overseer and open the game folder containing OVERSEER.EXE.
+   Back up your saves and any files that share names with the ZIP contents.
+2. Extract the entire ZIP into that folder. Keep OVERSEER.EXE in place.
+3. Run Overseer-Omnibus-Fix.exe directly or create a shortcut to it.
+   Existing Steam and GOG shortcuts may still launch the original program.
 
-The game still needs write access to its save and configuration folders.
-Use a writable Steam library. If Steam repairs or updates the game, it may
-restore the original program or compatibility settings.
+Keep the new filename to avoid Windows 95 compatibility settings tied to
+the original program path. The game needs write access to its save folder.
 
 DISPLAY
 
@@ -33,7 +26,10 @@ the whole picture. The midpoint restores the original level.
 
 Advanced Preferences offers a hardware renderer and a software fallback.
 Turn off Trilinear for sharp, unfiltered textures. Anisotropy requires
-filtering. Turn off antialiasing if performance is low.
+filtering. Software rendering disables anisotropy and multisampling.
+
+During exploration, scroll the wheel to look up or down. The keyboard
+uses the active player's pitch bindings, which may vary by profile.
 
 SOUND
 
@@ -43,20 +39,30 @@ and press OK. Positional sounds follow the camera. Narration stays centered.
 Movies use their original surround mix when available. Stereo movies play
 through the front pair. Unsupported devices fall back to stereo.
 
-Select a MIDI device in Audio for music. If Windows exposes no MIDI output,
-music is unavailable. Voices, effects and movies still work.
+Music works with the available Windows MIDI devices. The optional music
+pack adds HQ Remastered at the top of the Audio device list and works
+without a MIDI device. Extract the pack once into the game folder so its
+FLAC files are in DATA\HQMUSIC. Leave that folder in place for updates.
 
 RESTORE
 
-Close the game and restore the files you backed up, or use Steam's Verify
-integrity of game files. Steam may leave additional files behind. Remove
-only the extras supplied by this update that were absent before installation.
-Restore your prior Compatibility options if needed. Keep your saves.
-For a fresh set of display and audio preferences, close the game and rename
-%LOCALAPPDATA%\Overseer-Presentation.ini.
+Launch the original OVERSEER.EXE to use the previous version. To uninstall
+the fix, close the game, remove only files added by this package and restore
+any files you backed up. Keep your saves.
+
+SETTINGS
+
+Your settings are in %LOCALAPPDATA%\Overseer\Tex.ini. On first launch the
+update imports Tex.ini and Sentry.ini from the game folder and the previous
+%LOCALAPPDATA%\Overseer-Presentation.ini. These files stay intact. Saved
+games stay in their existing folders.
+
+To repeat the import, close the game and rename the new Tex.ini as a backup.
+To reset only display, speaker layout and MIDI output, back up the new file
+and remove its [Presentation] and [Audio] sections while the game is closed.
 
 THIRD-PARTY SOFTWARE
 
-This update uses replaceable FFmpeg 7.1.6 libraries under the GNU Lesser
-General Public License version 2.1 or later. See OVPlay-FFmpeg.txt and
-OVPlay-LGPL.txt. FFmpeg-Source contains the source archive and build script.
+The program includes MPEG-2, AC-3 and FLAC decoding. Keep Changes.txt,
+MPEG2-LICENSE.txt, MPEG2-NOTICE.txt and AC3-LICENSE.txt with the program.
+The FLAC reader is dr_flac by David Reid (MIT-0).

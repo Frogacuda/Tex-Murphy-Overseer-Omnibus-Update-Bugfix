@@ -16,6 +16,12 @@ inline void require(bool ok, const char *message)
     if (!ok)
         throw std::runtime_error(message);
 }
+// MAP and sprite palettes can expand the same six-bit key to either
+// FC00FC or FF00FF. Compare at source precision, ignoring XRGB padding.
+inline bool matchesPaletteKey(Pixel pixel, Pixel key)
+{
+    return ((pixel ^ key) & 0xfcfcfcu) == 0;
+}
 struct Image
 {
     unsigned w = 0, h = 0;
@@ -27,7 +33,7 @@ struct Image
         std::vector<Pixel> result;
         result.reserve(indices.size());
         for (auto index : indices)
-            result.push_back(keyed && (palette[index] & 0xffffffu) == 0xff00ffu ? 0 : palette[index] | 0xff000000u);
+            result.push_back(keyed && matchesPaletteKey(palette[index], 0xff00ffu) ? 0 : palette[index] | 0xff000000u);
         return result;
     }
 };

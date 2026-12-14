@@ -11,6 +11,26 @@ constexpr GUID engineApi = {0xb5b40681, 0x1ac8, 0x11d0, {0x98, 0x5d, 0, 0xaa, 0,
 constexpr GUID listenerApi = {0xe78f7634, 0x96cb, 0x11cf, {0xa0, 0x0b, 0x44, 0x45, 0x53, 0x54, 0, 0}};
 constexpr GUID emitterApi = {0xe78f7630, 0x96cb, 0x11cf, {0xa0, 0x0b, 0x44, 0x45, 0x53, 0x54, 0, 0}};
 
+// A submitted last packet can still be playing. Refill only the released
+// slot across a loop boundary, or drain both slots before ending a cue.
+enum class PacketAction { refill, repeat, drain, finish };
+inline PacketAction nextPacket(unsigned offset, unsigned length, bool speech,
+                               int loops, int &remaining, bool pending)
+{
+    if (offset < length)
+        return PacketAction::refill;
+    if (!speech && length && (loops == -1 || remaining > 1))
+    {
+        if (loops != -1)
+            --remaining;
+        return PacketAction::repeat;
+    }
+    if (pending)
+        return PacketAction::drain;
+    if (!speech)
+        remaining = 0;
+    return PacketAction::finish;
+}
 struct Clip
 {
     DWORD size, tag, bytes;

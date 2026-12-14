@@ -64,8 +64,10 @@ const methods = [
   [0x506697, 'Noop'],
   [0x5066f8, 'Budget'],
 ]
-const cursor = new Map([[0x5997b0,'GetPoint'], [0x599800,'SetPoint'], [0x599768,'Confine']])
-const imports = [...new Set(['SoundLevel','MusicLevel','LoadOptions','AudioInit','AudioCommand','VideoCommand','BasicCommand','MenuSession','MenuFinish','AfterWorld','Caption','CaptionMove','LookCenter','TitleBackdrop','Backdrop','Scan','SpriteScan','SpriteEdge','NotebookStill','Painted',...methods.map(m => m[1]), ...cursor.values()])]
+const clientImports = new Map([
+  [0x5996d8,'ProfileNumber'], [0x599684,'ProfileString'], [0x5996d4,'ProfileWrite'],
+  [0x5997b0,'GetPoint'], [0x599800,'SetPoint'], [0x599768,'Confine']])
+const imports = [...new Set(['SoundLevel','MusicLevel','LoadOptions','AudioInit','AudioCommand','VideoCommand','BasicCommand','MenuSession','MenuFinish','AfterWorld','Caption','CaptionMove','LookCenter','TitleBackdrop','Backdrop','Scan','SpriteScan','SpriteEdge','NotebookStill','Painted',...methods.map(m => m[1]), ...clientImports.values()])]
 const u32 = p => exe.readUInt32LE(p), put = (p,v) => exe.writeUInt32LE(v,p)
 const opt = u32(60)+24, base = u32(opt+28), section = u32(opt+56)
 const count = exe.readUInt16LE(opt-18), header = opt+224+40*count
@@ -113,7 +115,7 @@ for(let p=old;p<old+u32(opt+140);p+=u32(p+4)){
     const rva=page+(word&4095)
     relocs.add(rva)
     if(rva>=0x1000 && rva<0x12a000){
-      const a=raw(rva), symbol=cursor.get(u32(a))
+      const a=raw(rva), symbol=clientImports.get(u32(a))
       if(symbol && exe[a-2]===255 && [0x15,0x25].includes(exe[a-1])){
         put(a,targets.get(symbol))
         calls++
@@ -141,6 +143,26 @@ function redirect(from,to,label){
  erase(from,to,label)
  branch(from,to)
 }
+// Archive teardown must accept the same game paths as the resource loader.
+for (const [first,end,name] of [[0x49ef6d,0x49f06d,'CloseArchive'],[0x49f06d,0x49f162,'DeleteArchive']]){
+ assert.equal(exe.toString('hex',raw(first-base),raw(first-base)+6),'558bec83ec60')
+ erase(first,end,name)
+ branch(first,address(name))
+}
+assert.equal(exe.toString('hex',raw(0x461481-base),raw(0x46148a-base)),'8b45f050e8763d0000')
+// The native host already checked compatibility before entering the game.
+// Skip Sentry's process scan and its legacy screen saver/settings changes.
+redirect(0x461481,0x4614a7,'legacy system checker')
+
+// Only the Tex.ini OF_EXIST probe should follow the user profile.
+const probe=raw(0x45fb0f-base)
+assert.equal(exe.subarray(probe,probe+6).toString("hex"),"ff15a8965900")
+relocs.delete(0x45fb11-base)
+branch(0x45fb0f,address("SettingsExist"),0xe8)
+exe[probe+5]=0x90
+// Add wheel input to the room motion tick without changing key bindings.
+assert.equal(exe.toString('hex',raw(0x4f71b7-base),raw(0x4f71bc-base)),'e858140000')
+branch(0x4f71b7,address('WheelTick'),0xe8)
 // Keep scene track entry points and retire the accumulating float clock.
 erase(0x51384d,0x5138f1,'legacy key retiming')
 erase(0x513d74,0x513d9b,'scene duration')
@@ -218,6 +240,64 @@ for(const a of [0x45d25e,0x45d26b]){
  const p=raw(a-base)
  assert.equal(u32(p),0x32dacc8)
  put(p,0xa618)
+}
+// Preserve the application-active flag and the original window procedure's
+// return path. There is no DirectDraw surface to reacquire after Alt-Tab.
+assert.equal(exe.toString('hex',raw(0x2b087),raw(0x2b08c)),'a3fc4e5600')
+
+erase(0x42b08c,0x42b0fb,'legacy activation and DirectDraw restoration')
+branch(0x42b08c,address('WindowActive'),0xe8)
+branch(0x42b091,0x42b0fb)
+// Validate the resume probe and the full loads. Listing saves stays header-only.
+for (const [target,name,sites] of [
+  [0x4917d6,'ReadScene',[0x49115e,0x491572,0x46df66,0x46e272]],
+  [0x491a9a,'WriteScene',[0x491a8b,0x448a2b]]
+]) {
+  for (const site of sites) {
+    const p=raw(site-base)
+    assert.equal(exe[p],0xe8)
+    assert.equal(site+5+exe.readInt32LE(p+1),target)
+    branch(site,address(name),0xe8)
+  }
+}
+// If the full read fails after the prompt, take the same path as Cancel.
+{
+  const p=raw(0x460f31-base)
+  assert.equal(exe.subarray(p,p+10).toString('hex'),'e816060300e900000000')
+  exe.write('85c0755a90',p+5,'hex')
+  assert.equal(0x460f31+9+exe.readInt8(p+8),0x460f94)
+}
+// Route every streamed narration attachment through the Voice/Movie default.
+// Scripted cue gains still replace the default before playback starts.
+for (const site of [0x435a7b,0x442a3b,0x44b2ca,0x45080f,0x45236f,0x4525ec,0x483210,0x494835]) {
+  const p=raw(site-base)
+  assert.equal(exe[p],0xe8)
+  assert.equal(site+5+exe.readInt32LE(p+1),0x4f21de)
+  branch(site,address('AttachNarration'),0xe8)
+}
+// The two client events identify reusable PCM slots. Keep the decoder,
+// but stream through the last packet and join the worker before teardown.
+erase(0x4f3745,0x4f3900,'legacy refill worker')
+const workerEntry=raw(0x4f1b29-base)
+assert.equal(u32(workerEntry),0x4f3745)
+put(workerEntry,address('AudioRefill'))
+const closeWorker=raw(0x4f1c5f-base)
+assert.equal(exe.subarray(closeWorker,closeWorker+6).toString('hex'),'ff1584955900')
+relocs.delete(0x4f1c61-base)
+branch(0x4f1c5f,address('JoinAudioRefill'),0xe8)
+exe[closeWorker+5]=0x90
+for(const [target,name,sites] of [
+ [0x4f24af,'StartCue',[0x434893,0x435c48,0x4427bd,0x442c08,0x44b301,0x45089e,0x451c89,0x4523fe,0x45267b,0x453cf4,0x4832ae,0x49488c,0x495ffa]],
+ [0x4f258e,'StopCue',[0x407b89,0x41d96b,0x43a90a,0x43b475,0x43c13d,0x43e67f,0x43e9ce,0x43eb5d,0x449202,0x449e15,0x4507a6,0x45224c,0x4524ab,0x45270f,0x480475,0x483368,0x4f2545,0x4f26a9,0x4f2970]],
+ [0x4f26ed,'PauseCue',[0x4f28f0]],
+ [0x4f27da,'ResumeCue',[0x4f2930]]
+]){
+ for(const site of sites){
+  const p=raw(site-base)
+  assert.equal(exe[p],0xe8)
+  assert.equal(site+5+exe.readInt32LE(p+1),target)
+  branch(site,address(name),0xe8)
+ }
 }
 // Translate the four game-side creations to one-argument constructors.
 // A pointer to the output slot is already on the stack before the GUID pushes.
@@ -416,6 +496,7 @@ for(const a of relocs){
    assert(exe.readUInt16LE(raw(target-base))===0x25ff,'stale reference at '+(a+base).toString(16)+' to '+target.toString(16))
  }
 }
-finish({app,exe,data,reserve,section,relocs})
+const manifest=fs.readFileSync(require('node:path').join(__dirname,'../../distribution/OVERSEER.EXE.manifest'))
+finish({app,exe,data,reserve,section,relocs,manifest})
 fs.writeFileSync('build/retired.json',JSON.stringify(removed,null,2))
-console.log({methods:methods.length,cursorCalls:calls,music:bindings.size,retired:removed.reduce((sum,r)=>sum+r.end-r.first,0)})
+console.log({methods:methods.length,clientCalls:calls,music:bindings.size,retired:removed.reduce((sum,r)=>sum+r.end-r.first,0)})

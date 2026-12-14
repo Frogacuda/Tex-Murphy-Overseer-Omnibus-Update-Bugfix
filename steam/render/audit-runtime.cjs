@@ -4,13 +4,31 @@ const {r,opt,sections,raw,bytes,string}=require('./image.cjs').image(
  fs.readFileSync(process.argv[2] || 'build/Overseer.Current.exe'))
 assert(r(opt+16)>=0x201000)
 assert.equal(bytes.readUInt16LE(opt+70)&0x140,0x140)
+// Require a process manifest in the final image, including renamed builds.
+function resourceChild(dir,id,branch){
+ const n=bytes.readUInt16LE(dir+12)+bytes.readUInt16LE(dir+14)
+ for(let i=0;i<n;i++){
+  const p=dir+16+i*8
+  if(r(p)!==id)continue
+  const child=r(p+4)
+  assert.equal(child>=0x80000000,branch)
+  return root+(child&0x7fffffff)
+ }
+ assert.fail('missing resource ID '+id)
+}
+const root=raw(r(opt+112))
+const manifestEntry=resourceChild(resourceChild(resourceChild(root,24,true),1,true),0,false)
+const xml=raw(r(manifestEntry))
+const manifest=bytes.toString('utf8',xml,xml+r(manifestEntry+4))
+assert(manifest.includes('requestedExecutionLevel level="asInvoker"'))
+assert(/<dpiAware[^>]*>true<\/dpiAware>/.test(manifest))
 let end=0
 for(const s of sections){
  assert(s.va>=end,s.name)
  assert(!(s.flags&0x80000000 && s.flags&0x20000000),s.name)
  end=s.va+s.length
 }
-const required=new Set('kernel32 user32 gdi32 advapi32 winmm ole32 d3d11 avcodec-61 avformat-61 avutil-59 swresample-5'.split(' ').map(n=>n+'.dll'))
+const required=new Set('kernel32 user32 gdi32 advapi32 winmm ole32 d3d11'.split(' ').map(n=>n+'.dll'))
 const seen=new Set()
 for(let p=raw(r(opt+104));r(p+12);p+=20){
  const dll=string(raw(r(p+12))).toLowerCase()

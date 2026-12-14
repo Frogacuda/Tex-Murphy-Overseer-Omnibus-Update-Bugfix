@@ -3,6 +3,49 @@
 #include <fstream>
 #include <cstdio>
 using namespace native;
+void softwarePresentationTest()
+{
+    Gpu gpu;
+    gpu.allowMSAA = gpu.anisotropic = true;
+    gpu.init(nullptr, 3840, 2160, true);
+    require(gpu.software && gpu.samples == 1 && !gpu.allowMSAA && !gpu.anisotropic &&
+            !gpu.anisoRepeat && !gpu.anisoClamp, "software hardware-only settings");
+    require(gpu.sceneW == 1920 && gpu.sceneH == 1080 && gpu.scaledScene && gpu.width == 3840 &&
+            gpu.height == 2160, "4K software world budget");
+    gpu.clientW = 3840;
+    gpu.clientH = 2160;
+    gpu.draw({0, 0, 1067, 600});
+    // With a black world, sparse overlays must produce exactly the same
+    // output as a complete UI pass, including fractional bilinear edges.
+    const unsigned w = 1067, h = 600;
+    std::vector<Pixel> hud(w * h);
+    for (auto i : {0u, w * h - 1, w * 297 + 553, w * 297 + 554, w * h})
+    {
+        std::fill(hud.begin(), hud.end(), 0);
+        if (i < hud.size())
+            hud[i] = 0x80503010;
+        gpu.compose(hud.data(), w, h, true);
+        auto sparse = gpu.readback();
+        gpu.compose(hud.data(), w, h, false);
+        require(sparse == gpu.readback(), "sparse UI edges or stale cursor");
+    }
+    // New room draws must restore the full viewport after a clipped overlay.
+    Image image;
+    image.w = image.h = 16;
+    image.indices.assign(256, 1);
+    image.palette[1] = 0x336699;
+    gpu.upload(0, image);
+    Vertex quad[] = {{0, 0, .5f, 1, ~0u, 0, 0, 0}, {800, 0, .5f, 1, ~0u, 0, 1, 0},
+                     {800, 600, .5f, 1, ~0u, 0, 1, 1}, {0, 600, .5f, 1, ~0u, 0, 0, 1}};
+    gpu.triangles(quad, 4, 0);
+    gpu.draw({0, 0, 800, 600});
+    gpu.compose(nullptr, 0, 0, true);
+    auto frame = gpu.readback();
+    auto line = frame.data() + 1080 * 3840;
+    require(line[400] == 0xff000000 && line[500] == 0xff336699 &&
+            line[3340] == 0xff336699 && line[3440] == 0xff000000, "scaled 4:3 world matte");
+    puts("4K WARP scene, overlay edges, cursor clearing and matte passed");
+}
 void filterTest()
 {
     Gpu gpu;
@@ -141,12 +184,86 @@ static void dictionaryTest()
         throw std::runtime_error("invalid dictionary stream accepted");
     }
 }
+// Walk every H2O packet in the retail animated texture archives. The
+// palette can change independently of the pixel indices during playback.
+struct AnimationInventory
+{
+    unsigned clips = 0, frames = 0, changes = 0, masked = 0, maskedFrames = 0;
+    Image sheep;
+    void check(const Map &map, std::filesystem::path path)
+    {
+        std::ifstream f(path.replace_extension(".ATM"), std::ios::binary);
+        if (!f) return;
+        Map archive;
+        archive.data = Bytes(std::istreambuf_iterator<char>(f), {});
+        auto &data = archive.data;
+        auto read = [&](size_t i) { return archive.read(i); };
+        require(read(0) == data.size(), "ATM size");
+        for (unsigned j = 0; j < read(4); ++j)
+        {
+            size_t record = read(8) + j * 464;
+            auto slot = read(record + 44);
+            auto image = map.texture(slot);
+            require(image.keyed == bool(read(record + 20) & 1), "MAP/ATM flags");
+            auto start = read(record + 56);
+            require(read(start) == 0x024f3248, "H2O animation");
+            ++clips;
+            masked += image.keyed;
+            size_t pos = start + 64;
+            for (unsigned frame = 0; frame < read(start + 12); ++frame)
+            {
+                unsigned header = read(pos), flags = header >> 24;
+                pos += 4;
+                size_t end = pos + (header & 0xffffff);
+                require(end <= data.size(), "H2O packet");
+                if (flags & 64) pos += 4 + read(pos);
+                if (flags & 1)
+                {
+                    ++changes;
+                    size_t limit = pos + 4 + read(pos);
+                    require(limit <= end && pos + 6 <= limit, "palette packet");
+                    unsigned runs = read(pos + 4) & 65535;
+                    pos += 6;
+                    for (unsigned k = 0; k < runs; ++k)
+                    {
+                        require(pos + 2 <= limit, "palette run");
+                        unsigned first = data[pos++], n = data[pos++];
+                        if (!n) n = 256;
+                        require(first + n <= 256 && pos + 3*n <= limit, "palette bounds");
+                        for (unsigned i = 0; i < n; ++i, pos += 3)
+                            image.palette[first+i] = (Pixel(data[pos]) << 18) |
+                                (Pixel(data[pos+1]) << 10) | (Pixel(data[pos+2]) << 2);
+                    }
+                }
+                pos = end;
+                ++frames;
+                maskedFrames += image.keyed;
+                // Probe all possible indices, including entries unused by the first frame.
+                Image probe;
+                probe.keyed = image.keyed;
+                probe.palette = image.palette;
+                for (unsigned i = 0; i < 256; ++i) probe.indices.push_back(uint8_t(i));
+                auto pixels = probe.rgba();
+                unsigned holes = 0;
+                for (unsigned i = 0; i < 256; ++i)
+                {
+                    bool hole = image.keyed && image.palette[i] == 0xfc00fc;
+                    require(pixels[i] == (hole ? 0 : (image.palette[i] | 0xff000000)), "animated transparency");
+                    holes += hole;
+                }
+                require(!image.keyed || holes, "missing animation key");
+            }
+            if (path.stem() == "R06" && slot == 127) sheep = image;
+        }
+    }
+};
 int main(int argc, char **argv)
 try
 {
     require(argc >= 2, "DATA path");
     dictionaryTest();
     Map map;
+    AnimationInventory animations;
     unsigned rooms = 0, total = 0, decoded = 0;
     for (auto &dir : std::filesystem::directory_iterator(argv[1]))
     {
@@ -160,9 +277,14 @@ try
             map.decode(i);
             ++decoded;
         }
+        animations.check(map, path);
         total += map.slots;
         ++rooms;
     }
+    printf("%u animations %u frames %u palette packets %u masked clips %u masked frames\n",
+           animations.clips, animations.frames, animations.changes, animations.masked, animations.maskedFrames);
+    require(animations.clips == 41 && animations.frames == 2381 && animations.changes == 177 &&
+            animations.masked == 17 && animations.maskedFrames == 947, "animation inventory");
     printf("%u rooms %u slots %u decoded\n", rooms, total, decoded);
     require(rooms == 31 && total == 3575 && decoded == 10629, "inventory");
     std::ifstream f(std::filesystem::path(argv[1]) / "R01/R01.MAP", std::ios::binary);
@@ -170,6 +292,13 @@ try
     Gpu gpu;
     gpu.init(nullptr, 1600, 900, argc > 2);
     printf("feature %x, %ux MSAA\n", gpu.level, gpu.samples);
+    if (!gpu.software)
+    {
+        D3D11_SAMPLER_DESC sampler{};
+        gpu.anisoRepeat->GetDesc(&sampler);
+        require(sampler.Filter == D3D11_FILTER_ANISOTROPIC && sampler.MaxAnisotropy == 8 &&
+                gpu.sceneW == gpu.width && gpu.sceneH == gpu.height, "native hardware rendering");
+    }
     for (unsigned j = 0; j < map.slots; j++)
     {
         gpu.upload(j, map.texture(j));
@@ -277,12 +406,40 @@ try
                 "nearest-neighbor texture edge");
     }
     puts("nearest-neighbor repeat and cutout edges passed");
+    // Reproduce the lab palette change on the live texture, including
+    // mip generation and both point and filtered sampling.
+    auto &animal = animations.sheep;
+    require(animal.keyed && animal.palette[0] == 0xfc00fc, "lab palette");
+    auto original = animal;
+    original.palette[0] = 0xff00ff;
+    gpu.upload(0, original);
+    gpu.refresh(0, animal);
+    for (bool filtered : {false, true})
+    {
+        gpu.trilinear = filtered;
+        gpu.triangles(q, 4, 0);
+        gpu.draw({0, 0, 1600, 900});
+        gpu.compose(nullptr, 0, 0, true);
+        auto frame = gpu.readback();
+        require(frame[30*1600+40] == 0xff000000 && (frame[180*1600+500] & 0xffffff),
+                "lab animated material lost mask or foreground");
+    }
+    puts("lab animated mask and foreground passed");
     Image key;
     key.keyed = true;
     key.indices = {0, 95, 3};
     key.palette[0] = 0xabcdef;
     key.palette[95] = 0xff00ff;
     require(key.rgba() == std::vector<Pixel>{0xffabcdef, 0, 0xff000000}, "palette key by color");
+    key.indices = {0, 1, 2, 3};
+    key.palette[0] = 0x55fc00fc;
+    key.palette[1] = 0xf700f7;
+    key.palette[2] = 0xff08ff;
+    key.palette[3] = 0x00ff00;
+    require(key.rgba() == std::vector<Pixel>{0, 0xfff700f7, 0xffff08ff, 0xff00ff00}, "preserve adjacent colors");
+    key.keyed = false;
+    require(key.rgba()[0] == 0xfffc00fc, "opaque magenta");
+    softwarePresentationTest();
     filterTest();
     for (unsigned w : {1200u, 1600u, 2100u})
         panelTest(w);

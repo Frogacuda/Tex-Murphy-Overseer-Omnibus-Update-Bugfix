@@ -16,6 +16,10 @@ Out overlay(uint id:SV_VertexID){
     o.p=float4(o.uv*float2(2,-2)+float2(-1,1),0,1);o.tint=1;
     return o;
 }
+// Unkeyed MAP texels always have unit alpha, including their mip levels.
+float4 opaqueSurface(Out input):SV_TARGET{
+    return image.Sample(filtering,input.uv)*input.tint;
+}
 float4 surface(Out input):SV_TARGET{
     float4 c=image.Sample(filtering,input.uv);
     // Premultiplied filtering keeps the key color out of visible edges.

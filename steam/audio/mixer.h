@@ -46,6 +46,13 @@ struct Voice
     {
         return count;
     }
+    bool owns(void *token) const
+    {
+        for (size_t i = 0; i < count; ++i)
+            if (queue[i].token == token)
+                return true;
+        return false;
+    }
     bool submit(Block);
     void flush(Complete);
 

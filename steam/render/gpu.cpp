@@ -2,6 +2,8 @@
 #include "build/world.h"
 #include "build/overlay.h"
 #include "build/surface.h"
+#include "build/opaqueSurface.h"
+#include <emmintrin.h>
 #include "build/displayGamma.h"
 #include "build/layer.h"
 #include "build/film.h"
@@ -107,10 +109,11 @@ void Gpu::init(HWND window, unsigned w, unsigned h, bool warp)
     {
         check(create(D3D_DRIVER_TYPE_WARP));
         software = true;
+        anisotropic = allowMSAA = false;
         cubicMovies = false;
     }
     samples = 1;
-    if (allowMSAA && (!software || !autoWARP))
+    if (allowMSAA && !software)
         for (UINT n : {4u, 2u})
         {
             UINT cq = 0, dq = 0;
@@ -121,10 +124,25 @@ void Gpu::init(HWND window, unsigned w, unsigned h, bool warp)
                 break;
             }
         }
-    auto target = desc(w, h, color, D3D11_BIND_RENDER_TARGET, samples);
+    // Limit only WARP's world raster. Keep presentation, movie, text,
+    // cursor coordinates and menu geometry at the requested resolution.
+    sceneW = w;
+    sceneH = h;
+    constexpr double worldBudget = 1920.0 * 1080;
+    if (software && double(w) * h > worldBudget)
+    {
+        const double scale = std::sqrt(worldBudget / (double(w) * h));
+        sceneW = std::max(1u, unsigned(std::lround(w * scale)));
+        sceneH = std::max(1u, unsigned(std::lround(h * scale)));
+    }
+    const bool scaleWorld = sceneW != w || sceneH != h;
+    auto target = desc(sceneW, sceneH, color, D3D11_BIND_RENDER_TARGET |
+                       (scaleWorld ? D3D11_BIND_SHADER_RESOURCE : 0), samples);
     check(dev->CreateTexture2D(&target, nullptr, &scene));
     check(dev->CreateRenderTargetView(scene.Get(), nullptr, &sceneView));
-    target = desc(w, h, depth, D3D11_BIND_DEPTH_STENCIL, samples);
+    if (scaleWorld)
+        check(dev->CreateShaderResourceView(scene.Get(), nullptr, &scaledScene));
+    target = desc(sceneW, sceneH, depth, D3D11_BIND_DEPTH_STENCIL, samples);
     ComPtr<ID3D11Texture2D> db;
     check(dev->CreateTexture2D(&target, nullptr, &db));
     check(dev->CreateDepthStencilView(db.Get(), nullptr, &z));
@@ -155,17 +173,26 @@ void Gpu::init(HWND window, unsigned w, unsigned h, bool warp)
     check(dev->CreateSamplerState(&sm, &pointClamp));
     sm.AddressU = sm.AddressV = sm.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
     check(dev->CreateSamplerState(&sm, &pointRepeat));
-    sm.Filter = D3D11_FILTER_ANISOTROPIC;
-    sm.MaxAnisotropy = 8;
-    check(dev->CreateSamplerState(&sm, &anisoRepeat));
-    sm.AddressU = sm.AddressV = sm.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    check(dev->CreateSamplerState(&sm, &anisoClamp));
+    if (!software)
+    {
+        sm.Filter = D3D11_FILTER_ANISOTROPIC;
+        sm.MaxAnisotropy = 8;
+        check(dev->CreateSamplerState(&sm, &anisoRepeat));
+        sm.AddressU = sm.AddressV = sm.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        check(dev->CreateSamplerState(&sm, &anisoClamp));
+    }
     D3D11_RASTERIZER_DESC rs = {};
     rs.FillMode = D3D11_FILL_SOLID;
     rs.CullMode = D3D11_CULL_NONE;
     rs.DepthClipEnable = TRUE;
-    rs.MultisampleEnable = TRUE;
+    rs.MultisampleEnable = samples > 1;
     check(dev->CreateRasterizerState(&rs, &raster));
+    if (software)
+    {
+        rs.ScissorEnable = TRUE;
+        check(dev->CreateRasterizerState(&rs, &clipped));
+        check(dev->CreatePixelShader(opaqueSurface, sizeof(opaqueSurface), nullptr, &psOpaque));
+    }
     D3D11_BLEND_DESC blend = {};
     blend.AlphaToCoverageEnable = samples > 1;
     auto &rt = blend.RenderTarget[0];
@@ -228,7 +255,8 @@ void Gpu::triangles(const Vertex *src, unsigned n, unsigned slot)
 void Gpu::draw(Rect rect)
 {
     auto area = clientW ? output(unsigned(rect.w), unsigned(rect.h)) : Rect{0, 0, float(width), float(height)};
-    D3D11_VIEWPORT vp{area.x, area.y, area.w, area.h, 0, 1};
+    const float sx = float(sceneW) / width, sy = float(sceneH) / height;
+    D3D11_VIEWPORT vp{area.x * sx, area.y * sy, area.w * sx, area.h * sy, 0, 1};
     ctx->RSSetViewports(1, &vp);
     ctx->RSSetState(raster.Get());
     float black[] = {0, 0, 0, 1};
@@ -261,12 +289,19 @@ void Gpu::draw(Rect rect)
     ctx->IASetInputLayout(layout.Get());
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ctx->VSSetShader(vs.Get(), nullptr, 0);
-    ctx->PSSetShader(ps.Get(), nullptr, 0);
-    auto wrapSampler = (!trilinear ? pointRepeat : anisotropic ? anisoRepeat : repeat).GetAddressOf();
-    auto edgeSampler = (!trilinear ? pointClamp : anisotropic ? anisoClamp : clamp).GetAddressOf();
+    ID3D11PixelShader *active = nullptr;
+    const bool useAniso = !software && anisotropic;
+    auto wrapSampler = (!trilinear ? pointRepeat : useAniso ? anisoRepeat : repeat).GetAddressOf();
+    auto edgeSampler = (!trilinear ? pointClamp : useAniso ? anisoClamp : clamp).GetAddressOf();
     ctx->PSSetSamplers(0, 1, wrapSampler);
     for (auto b : batches)
     {
+        auto shader = software && !keyed[b.slot] ? psOpaque.Get() : ps.Get();
+        if (active != shader)
+        {
+            ctx->PSSetShader(shader, nullptr, 0);
+            active = shader;
+        }
         ctx->PSSetSamplers(0, 1, b.bounded ? edgeSampler : wrapSampler);
         ctx->PSSetShaderResources(0, 1, textures[b.slot].GetAddressOf());
         ctx->Draw(b.count, b.first);
@@ -274,6 +309,36 @@ void Gpu::draw(Rect rect)
     ctx->OMSetRenderTargets(0, nullptr, nullptr);
     stream.clear();
     batches.clear();
+}
+// A WARP frame often contains only a pointer over the world or captions
+// over a movie. Find the occupied part of the premultiplied overlay using
+// SSE2. Recompose the background every frame, including under the old cursor.
+static D3D11_BOX visibleOverlay(const Pixel *pixels, unsigned w, unsigned h)
+{
+    D3D11_BOX box{w, h, 0, 0, 0, 1};
+    const auto zero = _mm_setzero_si128();
+    for (unsigned y = 0; y < h; ++y)
+    {
+        auto line = pixels + y * w;
+        unsigned first = 0, last = w;
+        auto clear = [&](unsigned x) {
+            auto block = _mm_loadu_si128(reinterpret_cast<const __m128i *>(line + x));
+            return _mm_movemask_epi8(_mm_cmpeq_epi8(block, zero)) == 0xffff;
+        };
+        while (first + 4 <= w && clear(first))
+            first += 4;
+        while (first < w && !line[first])
+            ++first;
+        if (first == w)
+            continue;
+        while (last >= first + 4 && clear(last - 4))
+            last -= 4;
+        box.left = std::min(box.left, first);
+        box.right = std::max(box.right, last);
+        box.top = std::min(box.top, y);
+        box.bottom = y + 1;
+    }
+    return box;
 }
 void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, const MovieFit *movie,
                   const Pixel *picture, bool immediate, const Pixel *title, bool examine)
@@ -298,6 +363,24 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
     auto destination = adjust ? compositeImage.Get() : finalImage.Get();
     if (!showWorld)
         ctx->ClearRenderTargetView(target, clear);
+    else if (scaledScene)
+    {
+        D3D11_VIEWPORT vp{0, 0, float(width), float(height), 0, 1};
+        ctx->RSSetViewports(1, &vp);
+        ctx->RSSetState(raster.Get());
+        ctx->IASetInputLayout(nullptr);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->OMSetRenderTargets(1, &target, nullptr);
+        ctx->OMSetBlendState(nullptr, nullptr, ~0u);
+        ctx->VSSetShader(vsUI.Get(), nullptr, 0);
+        ctx->PSSetShader(psOpaque.Get(), nullptr, 0);
+        ctx->PSSetSamplers(0, 1, clamp.GetAddressOf());
+        ctx->PSSetShaderResources(0, 1, scaledScene.GetAddressOf());
+        ctx->Draw(3, 0);
+        ID3D11ShaderResourceView *empty = nullptr;
+        ctx->PSSetShaderResources(0, 1, &empty);
+        ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    }
     else if (samples > 1)
         ctx->ResolveSubresource(destination, 0, scene.Get(), 0, color);
     else
@@ -312,14 +395,35 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             uiW = w;
             uiH = h;
         }
-        ctx->UpdateSubresource(ui.Get(), 0, nullptr, pixels, 4 * w, 0);
+        const bool sparse = software && !examine && (showWorld || picture);
+        auto box = sparse ? visibleOverlay(pixels, w, h) : D3D11_BOX{0, 0, 0, w, h, 1};
+        bool hasUI = box.right != 0;
+        if (hasUI)
+        {
+            // Include a transparent gutter for samples along the scissor edge.
+            auto pad = [](unsigned x) { return x > 2 ? x - 2 : 0; };
+            D3D11_BOX upload{pad(box.left), pad(box.top), 0, std::min(w, box.right + 2),
+                             std::min(h, box.bottom + 2), 1};
+            ctx->UpdateSubresource(ui.Get(), 0, &upload, pixels + upload.top * w + upload.left, 4 * w, 0);
+        }
         ctx->PSSetConstantBuffers(0, 1, view.GetAddressOf());
         auto renderLayer = [&](Rect src, Rect r, bool video = false, bool backdrop = false) {
             float data[] = {src.x, src.y, src.w, src.h, 1.f, 0, 0, 0};
             ctx->UpdateSubresource(view.Get(), 0, nullptr, data, 0, 0);
             D3D11_VIEWPORT vp{r.x, r.y, r.w, r.h, 0, 1};
             ctx->RSSetViewports(1, &vp);
-            ctx->RSSetState(raster.Get());
+            if (sparse && !video && !backdrop)
+            {
+                float sx = r.w / w, sy = r.h / h;
+                D3D11_RECT clip{LONG(std::floor(r.x + (box.left - .5f) * sx)),
+                                LONG(std::floor(r.y + (box.top - .5f) * sy)),
+                                LONG(std::ceil(r.x + (box.right + .5f) * sx)),
+                                LONG(std::ceil(r.y + (box.bottom + .5f) * sy))};
+                ctx->RSSetState(clipped.Get());
+                ctx->RSSetScissorRects(1, &clip);
+            }
+            else
+                ctx->RSSetState(raster.Get());
             ctx->IASetInputLayout(nullptr);
             ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ctx->OMSetRenderTargets(1, &target, nullptr);
@@ -368,7 +472,7 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
         }
         if (examine && w >= 640 && h >= 480)
             renderLayer({float((w - 640) / 2), float((h - 480) / 2), 640, 480}, output(640, 480));
-        else
+        else if (hasUI)
             renderLayer({0, 0, float(w), float(h)}, canvas);
         ctx->OMSetRenderTargets(0, nullptr, nullptr);
     }

@@ -7,6 +7,8 @@
 namespace score
 {
 using Byte = uint8_t;
+// Overseer's fixed-rate HMI files store the playback clock at offset 0xd4.
+constexpr unsigned ticksPerSecond = 120;
 struct Reader
 {
     const Byte *data;
@@ -63,7 +65,7 @@ struct Song
         if (len < 370 || memcmp(b, "HMI-MIDISONG061595", 18))
             throw "signature";
         Reader header{b, 210, len};
-        if (header.word() != 240 || header.word() != 120)
+        if (header.word() != 240 || header.word() != ticksPerSecond)
             throw "clock";
         header.pos = 228;
         auto tracks = header.word();

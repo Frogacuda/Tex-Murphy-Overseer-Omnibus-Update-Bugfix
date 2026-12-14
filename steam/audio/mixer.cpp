@@ -47,20 +47,28 @@ float distanceGain(const Model &m, float distance, float cosine)
         return 0;
     cosine = std::clamp(safe(cosine, 0), -1.f, 1.f);
     float inner = radius(m.nearBack, m.nearFront, cosine);
-    float outer = radius(m.farBack, m.farFront, cosine);
+    // Extend the audible range without moving the ambient boundary or
+    // changing panning, rear filtering or the game's stored emitter model.
+    constexpr float rangeScale = 1.30f;
+    float outer = rangeScale * radius(m.farBack, m.farFront, cosine);
+    // Continue past the expanded outer radius with a smooth envelope.
+    auto tail = [distance](float start, float end) {
+        if (distance <= end)
+            return 1.f;
+        float t = level(2.f * (distance - end) / (end - start));
+        return (1.f - t) * (1.f - t) * (1.f + 2.f * t);
+    };
     if (m.nearBack == 0 || m.farBack == 0)
     {
         float ref = inner > 0 ? inner : 1.f;
-        if (outer > ref && distance > outer)
-            return 0;
-        return ref / std::max(distance, ref);
+        float gain = ref / std::max(distance, ref);
+        return outer > ref ? gain * tail(ref, outer) : gain;
     }
     if (distance <= inner)
         return 1;
-    if (distance > outer || outer <= inner)
+    if (outer <= inner)
         return 0;
-    // Figure 2 gives straight lines in dB, then a hard cutoff.
-    return std::pow(10.f, -(distance - inner) / (outer - inner));
+    return tail(inner, outer) * std::pow(10.f, -(distance - inner) / (outer - inner));
 }
 namespace
 {

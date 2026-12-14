@@ -1,35 +1,26 @@
-# Windows 1.0 maintenance record
+# Omnibus v0032 maintenance record
 
-## Scope
+This checkpoint uses the Steam game logic and a single Windows runtime. The recovered retail routines remain build and comparison inputs. Changes to an original calling convention or object layout require fresh comparison and integration checks.
 
-The release review covers the modern runtime, the boundaries with the original game, the build inputs and the drop-in package. The legacy game code is retained for compatibility. It was rebuilt and checked as a unit. The review does not claim a line-by-line inspection of every original routine.
+## Runtime boundaries
 
-## Changes from the source baseline
+- The linker redirects graphics, audio, music and movie entry points. It removes obsolete device imports and embeds the standard-user manifest. The import audit requires kernel32, user32, gdi32, advapi32, winmm, ole32 and d3d11. It also checks section protections and rejects MCI calls.
+- Hardware and WARP share Direct3D 11. Software rendering disables multisampling and anisotropy. Original art and interface assets remain external.
+- The native DVD decoder is the only movie implementation. Original movie data stays intact. [Playback](steam/render/native/README.md) describes buffering and error handling.
+- Windows MIDI and optional recorded music share score triggers. Four 20 ms buffers hold 80 ms of queued stereo PCM. The decoded score stays cached across jumps. A branch starts in the next free block and overlaps the outgoing phrase for 250 ms.
+- Keyboard pitch follows the active player profile. Wheel motion adds a per-tick displacement and preserves the keyboard rate. Settings import and startup compatibility checks leave installer registry values alone.
 
-- Room teardown releases each material separately. Texture decoding uses a bounded heap workspace. The decoder checks dictionary references and reads bit positions with a wide counter.
-- Texture registration, replacement and GPU upload check slot, pointer and image limits. Tests exercise invalid streams and repeated teardown.
-- The mixer selects its initial sample rate in place. Failed audio startup releases a prepared stream and reuses event handles on retry. The output drain timeout uses a 64-bit clock.
-- Movie buffers are unprepared only when a device exists. Allocation failures are checked before decoder access.
-- Build tools isolate generated score and audio fixtures. The executable audit now covers the shared animation entry points. The release packager includes only named payloads and verifies the extracted archive.
+## Automated checks
 
-## Release evidence
-
-| Check | Result |
+| Area | Coverage |
 |---|---|
-| Shared and Steam game code | 1,216,450 bytes matched before service integration |
-| Modern C++ static analysis | No project diagnostics after cleanup. The Windows SDK reports four annotation warnings in the waveOutOpen and midiOutOpen declarations. |
-| Rendering | 31 rooms, 3,575 material slots and 10,629 image records decoded. Panel and movie framing checks passed at 4:3, 16:9 and 21:9. |
-| Sound and music | 29 game cues and eight HMI scores parsed. Both mixer rates and stereo fallback passed. |
-| Movies | 616 clips and 398,826 pictures matched. All 15 surround soundtracks passed the six-channel and downmix checks. Some original MPEG and AC-3 packets produce decoder warnings. |
-| Startup | The extracted program reached the title screen in an isolated installation. A test copy bypassing the resume prompt loaded a saved room and played audio. The bypass is absent from the package. |
+| Recovery | 3,700 verified DVD objects and a contiguous 1,216,450-byte Steam comparison before service integration |
+| Display | 31 rooms, 41 animations, cutout masks, panel placement, hardware and WARP, gamma and held video |
+| Game state | Settings migration, save recovery probes, scene clock, wheel and keyboard input |
+| Sound | 29 game cues, narration drain, loop refills and 44.1/48 kHz stereo and surround routing |
+| Music | Eight recordings, 128 marker seeks, block size and capacity, sample-level fades, rapid branching and cached restarts |
+| Video | 616 movies, 398,826 pictures, 15 surround streams, two repaired packs and seven concealed audio frames. Six delayed-read trials cover pause, seek and shutdown. |
 
-Physical 5.1 playback, a full campaign and Steam client installation over existing compatibility flags remain manual checks. The player ZIP is a private release candidate.
+## Manual checks
 
-## Identification
-
-- Original integration commit in the recovery repository — 6a3ec85a4cc87e58fc1c47ee9949289eade64bdf
-- Reference source tag — baseline-v0018
-- Original numbered baseline executable SHA-256 — E10098648A1BC240A7501A9468928C63FA7C4491B91E8E6D29154FB0BEC13BBF
-- Clean release executable SHA-256 — 19482BB37A2C4A86752EC82447CF83DC322568438E3C9B798B7D672C95D81E87
-
-The two executables differ. The original is the rollback point. The release contains the maintenance changes above.
+Retest music under software rendering load, physical 5.1 output, long unattended playback, focus changes and full campaign progression. The experimental idle handling is outside this checkpoint. Storefront upgrade checks are in the [handoff](Big-Finish-Handoff.md).

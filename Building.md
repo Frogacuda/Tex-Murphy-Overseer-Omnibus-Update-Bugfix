@@ -1,43 +1,30 @@
-# Building the Windows update
+# Building Omnibus for Windows
 
-## Inputs
+Use PowerShell 7 in an x86 Visual Studio developer prompt. Install the C++17 compiler, x86 MASM, Windows SDK with fxc, Git and Node.js 18 or newer. The runtime targets x86 with SSE2 and Direct3D 11.
 
-Use Windows, PowerShell 7, Node.js 18 or later and the x86 Visual Studio developer prompt. Install the C++ compiler, x86 MASM and Windows SDK with fxc. The modern modules use C++17. The original code also needs the licensed Visual C++ 4.2 tools and CRT source kit.
+## External inputs
 
-Keep these external inputs outside Git.
+- GameDir points to Steam build 478885 with the original OVERSEER.EXE, DATA and music tables. The script verifies the executable hash.
+- InputRoot contains Tex Murphy - Overseer (USA).iso and the licensed toolchains/vc42 compiler and linker. Keep the CRT source kit at toolchains/vc42-sources/CRT/SRC for retail recovery work.
+- Check out [Ittiam libmpeg2](https://github.com/ittiam-systems/libmpeg2) at 57a679f1e252b2c1f97e32dcdea968837b68aa73 and [codec-ac3](https://github.com/pschatzmann/codec-ac3) at b0fc07e0acf674f38d3d90accd1089c6b19b5e32. The build exports these commits into a fresh directory. Local codec edits are ignored. The FLAC reader is checked in.
 
-- **GameDir** is a complete, unmodified Steam installation containing OVERSEER.EXE, DATA, MUSIC.LS and MUSICTBL.LS. Use a separate stock copy when testing the replacement.
-- **InputRoot** contains Tex Murphy - Overseer (USA).iso, toolchains/vc42/CL.EXE, toolchains/vc42/LINK.EXE and toolchains/vc42-sources/CRT/SRC.
-- **FFmpeg** uses the unmodified [7.1.6 source](https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz). The release ZIP also supplies the archive in FFmpeg-Source. Place it in steam/render/build. Use MSYS2 bash and make from the developer environment. The build script verifies the archive checksum. Use a short path without spaces for the FFmpeg build if required by make.
-
-## Build
-
-From an x86 developer prompt with PowerShell 7, set the game and input paths for your machine. Run the FFmpeg step once on a new checkout. Reuse the matching FFmpeg headers, import libraries and DLLs for subsequent builds.
+## Build and test
 
 ```powershell
-$game = 'D:/SteamLibrary/steamapps/common/Overseer'
-$inputs = 'D:/OverseerInputs'
-Push-Location steam/render
-try {
-    & C:/msys64/usr/bin/bash.exe ffbuild.sh
-    if ($LASTEXITCODE) { throw 'FFmpeg build failed' }
-} finally { Pop-Location }
-./Build.ps1 -GameDir $game -InputRoot $inputs -FullMovies
-./Package.ps1
+./Build.ps1 -GameDir 'D:/Games/Overseer' -InputRoot 'D:/OverseerInputs' -Mpeg2 'D:/Code/libmpeg2' -Ac3 'D:/Code/codec-ac3'
+./Test-Music.ps1
 ```
 
-Build.ps1 checks the input executable before processing any game assets. The Steam code is assembled from the shared game objects, Steam-specific routines and placement tables. The linker checks the complete code range before replacing device services. The build produces steam/render/build/Overseer.Current.exe. Use -ReuseDvd only when the existing steam/work object cache matches the legacy sources and toolchain. Omit -FullMovies for the shorter test suite.
+Build.ps1 checks the recovered DVD objects against the ISO, compares the reconstructed Steam code with the original program and builds audio, MIDI, shaders and the native player. Use -ReuseDvd only with an unchanged, verified steam/work directory. Rebuild from the ISO after editing legacy sources.
 
-The standard suite covers scene materials, panels, settings, timing, movies, surround routing, audio queues and the original eight scores. It opens a local audio device for muted video playback. The full movie pass also checks picture counts and field flags against steam/render/movie-fields.csv.
+The integrated tests need the installed game data and a working Windows desktop. The movie inventory runs six workers. Test-Music.ps1 uses a private extraction of the sample ZIP and requires an audio output. Each build uses its own directory under build. Wait for the Verified build message and use that exact directory when packaging.
 
 ## Package
 
-Package.ps1 checks the tested executable and builds a new ZIP in out. Supply -Destination to choose another empty release directory. An existing archive is never overwritten. The script extracts the result and compares every file with its staging copy. It does not write into Steam. Include all files in the ZIP when distributing the update. Keep the four FFmpeg libraries replaceable and ship their source archive, build script, notices and license with the package.
+```powershell
+./Package.ps1 -BuildDir './build/native-<guid>' -Destination 'D:/Releases/v0032'
+```
 
-For a Steam depot release, remove the old installer actions that set legacy compatibility flags or install obsolete audio and video components. Existing installations may retain per-user compatibility settings. See the [player guide](distribution/Overseer-Readme.txt). Do not ship debug logs, test saves, compiler tools or reference media.
+The packager checks the executable imports, expected files and SHA-256 hashes before and after ZIP extraction. It refuses to overwrite an existing package. The executable has an embedded manifest. Ship the readme and decoder notices with it.
 
-## Release checks
-
-Use a separate writable game folder. Check a fresh start and an existing save, transitions through a movie and a dialogue hold, inventory dragging, and a return to the room after changing focus. Check Original 4:3 and Adaptive Wide, both renderers, and a surround endpoint with a known channel layout. A successful offline decode cannot verify speaker wiring or game progression.
-
-Optional diagnostic variables OVERSEER_RENDER_LOG, OVERSEER_AUDIO_LOG and OVERSEER_MIDI_LOG take writable file paths. Leave them unset for normal play.
+Run `./Join-Music.ps1` to assemble and verify the optional [sample music ZIP](archives/README.md). To make a separate copy from approved masters, run Package-Music.ps1 with -Source pointing to the eight FLACs and CC-BY-4.0.txt, and -Destination pointing to an empty output directory. See [Recorded music](Recorded-Music.md) for timing and credits.

@@ -37,7 +37,52 @@ function host(){
  }
  return {app,address,symbols}
 }
-function finish({app,exe,data,reserve,section,relocs}){
+// Reserve one more root entry in the fixed Steam resource tree. Updating
+// the finished PE with mt.exe can move the runtime into the reserved gap.
+function embedManifest(s,xml){
+ const old=s.body
+ const count=old.readUInt16LE(12)+old.readUInt16LE(14)
+ const slot=16+count*8
+ assert.equal(old.readUInt32LE(slot-8),14) // last type is RT_GROUP_ICON
+ const type=old.length+8, name=type+24, entry=name+24, payload=entry+16
+ const b=Buffer.alloc(payload+xml.length)
+ assert(align(b.length,512)<=s.length,'resource section overflow')
+ old.copy(b,0,0,slot)
+ old.copy(b,slot+8,slot)
+ // Both directory offsets and name string offsets are relative to the
+ // resource root. Leaf data addresses are absolute RVAs.
+ const visited=new Set()
+ function shift(dir,depth){
+  if(visited.has(dir))return
+  visited.add(dir)
+  const n=b.readUInt16LE(dir+12)+b.readUInt16LE(dir+14)
+  for(let i=0;i<n;i++){
+   const p=dir+16+8*i,key=b.readUInt32LE(p),child=b.readUInt32LE(p+4)
+   if(key>=0x80000000)b.writeUInt32LE(key+8,p)
+   b.writeUInt32LE(child+8,p+4)
+   const next=(child&0x7fffffff)+8
+   if(child>=0x80000000)shift(next,depth+1)
+   else{
+    assert.equal(depth,2)
+    b.writeUInt32LE(b.readUInt32LE(next)+8,next)
+   }
+  }
+ }
+ shift(0,0)
+ b.writeUInt16LE(old.readUInt16LE(14)+1,14)
+ b.writeUInt32LE(24,slot) // RT_MANIFEST
+ b.writeUInt32LE(0x80000000+type,slot+4)
+ b.writeUInt16LE(1,type+14)
+ b.writeUInt32LE(1,type+16) // CREATEPROCESS_MANIFEST_RESOURCE_ID
+ b.writeUInt32LE(0x80000000+name,type+20)
+ b.writeUInt16LE(1,name+14) // neutral language, ID zero
+ b.writeUInt32LE(entry,name+20)
+ b.writeUInt32LE(s.va+payload,entry)
+ b.writeUInt32LE(xml.length,entry+4)
+ xml.copy(b,payload)
+ s.body=b
+}
+function finish({app,exe,data,reserve,section,relocs,manifest}){
  const legacy=image(exe)
  const {bytes,r,opt,raw}=app
  const sections=legacy.sections.slice(0,5)
@@ -46,6 +91,8 @@ function finish({app,exe,data,reserve,section,relocs}){
  // PE section RVAs must be consecutive at page granularity. Reuse the
  // retired relocation and import pages as zero-filled virtual padding.
  sections[4].length=section-sections[4].va
+ assert.equal(legacy.r(legacy.opt+112),sections[4].va)
+ embedManifest(sections[4],manifest)
  const dirs=[]
  for(const file of [legacy,app]){
   const {bytes,r,opt,raw,string}=file
@@ -132,6 +179,7 @@ function finish({app,exe,data,reserve,section,relocs}){
   set(96+i*8,legacy.r(legacy.opt+96+i*8))
   set(100+i*8,legacy.r(legacy.opt+100+i*8))
  }
+ set(116,sections[4].body.length)
  set(104,section+directory);set(108,imports.length)
  set(136,old.va);set(140,n)
  set(144,0);set(148,0)

@@ -2,6 +2,8 @@
 #define NOMINMAX
 #include <windows.h>
 #include <atomic>
+#include "dr_flac.h"
+#include "devices.h"
 #include "score.h"
 #include <cstdio>
 #include <filesystem>
@@ -15,6 +17,7 @@ using namespace score;
             return 1;                                                                                                  \
         }                                                                                                              \
     } while (0)
+extern "C" void __cdecl MIDIWindowActive(int);
 std::atomic<unsigned> triggers{0};
 int __cdecl callback(unsigned, unsigned, unsigned value)
 {
@@ -40,8 +43,28 @@ extern "C"
 }
 int main(int argc, char **argv)
 {
+    if (argc == 2 && (!strcmp(argv[1], "--hq-list") || !strcmp(argv[1], "--midi-list")))
+    {
+        const bool hq = !strcmp(argv[1], "--hq-list");
+        auto list = outputs::enumerate();
+        const auto midi = outputs::enumerate(false);
+        CHECK(list.size() == midi.size() + unsigned(hq));
+        if (hq)
+        {
+            CHECK(list.front().port == outputs::recordedPort && list.front().name == "HQ Remastered");
+            CHECK(outputs::choose(list, "") == 0);
+        }
+        for (size_t i = 0; i < midi.size(); ++i)
+        {
+            CHECK(list[i + hq].port == midi[i].port && list[i + hq].name == midi[i].name);
+            CHECK(outputs::choose(list, midi[i].name.c_str()) == int(i + hq));
+        }
+        printf("PASS %s, %u MIDI ports\n", argv[1], unsigned(midi.size()));
+        return 0;
+    }
     int count = 0;
-    bool device = argc == 2 && !strcmp(argv[1], "--device");
+    bool recordings = argc == 2 && !strcmp(argv[1], "--recordings");
+    bool device = recordings || (argc == 2 && !strcmp(argv[1], "--device"));
 #define METHOD(name, ...) auto name = MIDI##name
     METHOD(InitDriver, void *, unsigned short *);
     METHOD(UnInitDriver, unsigned);
@@ -88,19 +111,54 @@ int main(int argc, char **argv)
         }
         auto start = static_cast<const Byte *>(data.data());
         CHECK(!InitSong(&start, &id));
+        if (recordings)
+        {
+            auto path = outputs::folder() + f.path().stem().wstring() + L".flac";
+            auto dec = drflac_open_file_w(path.c_str(), nullptr);
+            CHECK(dec && dec->sampleRate == 48000 && dec->channels == 2 && dec->bitsPerSample == 16);
+            CHECK(dec->totalPCMFrameCount == song.events.back().tick * 400 + 96000);
+            std::vector<short> reference(size_t(dec->totalPCMFrameCount) * 2);
+            CHECK(drflac_read_pcm_frames_s16(dec, dec->totalPCMFrameCount, reference.data()) == dec->totalPCMFrameCount);
+            CHECK(!StartSong(id));
+            Sleep(65);
+            CHECK(!SongDone(id));
+            CHECK(!PauseSong(id, 1));
+            unsigned tested = 0;
+            for (int marker = 127; marker >= 0; --marker)
+            {
+                int t = song.markers[marker];
+                if (t < 0) continue;
+                short audio[960]{};
+                CHECK(drflac_seek_to_pcm_frame(dec, t * 400));
+                CHECK(drflac_read_pcm_frames_s16(dec, 480, audio) == 480);
+                CHECK(!memcmp(audio, reference.data() + t * 800, sizeof audio));
+                CHECK(!BranchToSongID(id, Byte(marker)));
+                ++tested;
+            }
+            drflac_close(dec);
+            CHECK(!ResumeSong(id));
+            Sleep(100);
+            CHECK(!SongDone(id));
+            printf("PASS %u marker seeks\n", tested);
+        }
         if (device && f.path().stem() == "PITHEME1")
         {
             CHECK(!RegisterTriggerFunction(id, callback));
             CHECK(!StartSong(id) && !SongDone(id));
             Sleep(1300);
+            CHECK(triggers == 0); // first PITheme1 trigger is tick 238, just under two seconds
+            Sleep(950);
             CHECK(triggers > 0);
             CHECK(!PauseSong(id, 1));
             unsigned frozen = triggers.load();
-            Sleep(600);
+            MIDIWindowActive(0);
+            CHECK(!ResumeSong(id));
+            Sleep(1200);
+            MIDIWindowActive(1);
             CHECK(frozen == triggers);
             CHECK(!ResumeSong(id));
             CHECK(!BranchToSongID(id, 1));
-            Sleep(1100);
+            Sleep(1400);
             CHECK(triggers > frozen);
             CHECK(BranchToSongID(id, 127) != 0);
             printf("PASS %u triggers, pause, resume, branch\n", triggers.load());

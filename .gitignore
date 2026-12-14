@@ -28,3 +28,7 @@ analysis-work/
 .env.*
 *.key
 *.pem
+
+# Only the two private reference packages belong in source control.
+!archives/DVD-US-source.zip
+!archives/HQMUSIC.zip.00[1-3]

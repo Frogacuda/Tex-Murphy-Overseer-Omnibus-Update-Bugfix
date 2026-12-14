@@ -78,6 +78,8 @@ inline void check(HRESULT hr)
 struct Gpu
 {
     unsigned width = 0, height = 0, samples = 0, capacity = 0, uiW = 0, uiH = 0;
+    unsigned sceneW = 0, sceneH = 0;
+    ComPtr<ID3D11ShaderResourceView> scaledScene;
     D3D_FEATURE_LEVEL level{};
     ComPtr<ID3D11Device> dev;
     ComPtr<ID3D11DeviceContext> ctx;
@@ -86,17 +88,17 @@ struct Gpu
     ComPtr<ID3D11RenderTargetView> sceneView, finalView;
     ComPtr<ID3D11DepthStencilView> z;
     ComPtr<ID3D11VertexShader> vs, vsUI;
-    ComPtr<ID3D11PixelShader> ps, psUI, psFilm, psFilmRange, psLinearRange, psGamma;
+    ComPtr<ID3D11PixelShader> ps, psOpaque, psUI, psFilm, psFilmRange, psLinearRange, psGamma;
     ComPtr<ID3D11Texture2D> compositeImage;
     ComPtr<ID3D11RenderTargetView> compositeTarget;
     ComPtr<ID3D11ShaderResourceView> compositeSource;
     float gammaPower = 1;
     unsigned clientW = 0, clientH = 0;
-    bool anisotropic = false, autoWARP = true;
+    bool anisotropic = false;
     Rect output(unsigned w, unsigned h) const;
     bool trilinear = true, allowMSAA = true, software = false, cubicMovies = true, expandMovieRange = false;
     ComPtr<ID3D11SamplerState> repeat, clamp, pointRepeat, pointClamp, anisoRepeat, anisoClamp;
-    ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11RasterizerState> raster, clipped;
     ComPtr<ID3D11BlendState> cutout, over;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> verts, view;

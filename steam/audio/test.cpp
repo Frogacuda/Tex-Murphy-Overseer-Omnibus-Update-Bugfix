@@ -21,19 +21,72 @@ static void finish(void *token)
     *static_cast<int *>(token) = ++order;
 }
 static std::array<int16_t, 4096> signal{};
+static void testRefill()
+{
+    // Two slots are primed. Finishing the penultimate packet must not
+    // discard the last one or signal a slot still owned by the mixer.
+    int remaining = 2;
+    CHECK(nextPacket(1, 2, false, 2, remaining, true) == PacketAction::refill);
+    CHECK(nextPacket(2, 2, false, 2, remaining, true) == PacketAction::repeat && remaining == 1);
+    CHECK(nextPacket(2, 2, false, 2, remaining, true) == PacketAction::drain && remaining == 1);
+    CHECK(nextPacket(2, 2, false, 2, remaining, false) == PacketAction::finish && !remaining);
+    CHECK(nextPacket(1, 1, false, -1, remaining, false) == PacketAction::repeat);
+    CHECK(nextPacket(1, 1, true, -1, remaining, true) == PacketAction::drain);
+    CHECK(nextPacket(1, 1, true, -1, remaining, false) == PacketAction::finish);
+    Mixer m;
+    m.connected = true;
+    auto &voice = m.voices[1];
+    int tokens[2]{};
+    float out[128]{};
+    for (int i = 0; i < 2; ++i)
+        CHECK(voice.submit({signal.data(), 512, &tokens[i]}));
+    int wraps = 0;
+    while (wraps < 100)
+    {
+        m.render(out, 64, finish);
+        for (auto &token : tokens)
+            if (token)
+            {
+                CHECK(!voice.owns(&token) && voice.pending() == 1);
+                CHECK(nextPacket(1, 1, false, -1, remaining, true) == PacketAction::repeat);
+                token = 0;
+                CHECK(voice.submit({signal.data(), 512, &token}));
+                ++wraps;
+            }
+    }
+    voice.flush(nullptr);
+    CHECK(!tokens[0] && !tokens[1] && !voice.pending());
+    puts("PASS finite loops, single blocks, narration drain and 100 continuous refills");
+}
 static void testMixer()
 {
     Model example{5, 10, 10, 25, 1};
     for (float cosine : {-1.f, 0.f, 1.f})
     {
         float a = cosine < 0 ? 5.f : cosine > 0 ? 10.f : 100.f / 15;
-        float b = cosine < 0 ? 10.f : cosine > 0 ? 25.f : 500.f / 35;
+        float b = cosine < 0 ? 13.f : cosine > 0 ? 32.5f : 650.f / 35;
         CHECK(distanceGain(example, a, cosine) == 1);
         CHECK(std::abs(distanceGain(example, (a + b) / 2, cosine) - .31622777f) < .00001f);
         CHECK(std::abs(distanceGain(example, b, cosine) - .1f) < .00001f);
-        CHECK(distanceGain(example, b + .01f, cosine) == 0);
+        float last = .1f;
+        for (int step = 1; step <= 100; ++step)
+        {
+            float gain = distanceGain(example, b + (b - a) * step / 200.f, cosine);
+            CHECK(gain >= 0 && gain <= last && last - gain < .003f);
+            last = gain;
+        }
+        CHECK(last < 1e-9f);
+        CHECK(distanceGain(example, 2 * b, cosine) == 0);
     }
     CHECK(distanceGain({0, 1, 0, 0, 1}, 2, 1) == .5f);
+    Model room{10, 10, 40, 40, 1};
+    CHECK(distanceGain(room, 10, 1) == 1);
+    CHECK(std::abs(distanceGain(room, 31, 1) - .31622777f) < .00001f);
+    CHECK(std::abs(distanceGain(room, 52, 1) - .1f) < .00001f);
+    CHECK(distanceGain(room, 55, 1) > .07f && distanceGain(room, 73, 1) == 0);
+    Model inverse{0, 10, 0, 40, 1};
+    CHECK(distanceGain(inverse, 40, 1) == .25f && distanceGain(inverse, 41, 1) > .23f);
+    CHECK(distanceGain(inverse, 55, 1) > .16f && distanceGain(inverse, 73, 1) == 0);
     Mixer mixer{};
     Voice &v = mixer.voices[0];
     int a = 0, b = 0;
@@ -84,7 +137,9 @@ static void testMixer()
     CHECK(hear({4, 0, 0}).first == left.first);
     mixer.listener.forward = {0, 0, 1};
     CHECK(hear({0, 0, 4}).first < hear({0, 0, 2}).first);
-    CHECK(hear({0, 0, 8}).first == 0);
+    CHECK(hear({0, 0, 8}).first > 0);
+    CHECK(hear({0, 0, 8.5f}).first > 0);
+    CHECK(hear({0, 0, 11.21f}).first == 0);
     CHECK(hear({0, 0, 8}, {0, 0, -1}).first > 0);
     CHECK(hear({0, 0, 2}, {0, 0, 1}, 0).first == 0);
     v.muted = true;
@@ -227,7 +282,7 @@ static void testDevice(const char *room)
     block.bytes = 200;
     CHECK(ear->disconnect() == S_OK);
     CHECK(e->submit(&block) == S_OK && e->flush() == S_OK);
-    CHECK(WaitForSingleObject(second, 0) == WAIT_OBJECT_0);
+    CHECK(WaitForSingleObject(second, 0) == WAIT_TIMEOUT);
     CHECK(e->flush() == S_OK && WaitForSingleObject(second, 0) == WAIT_TIMEOUT);
     block.bytes = 3;
     CHECK(e->submit(&block) == E_INVALIDARG);
@@ -261,11 +316,16 @@ static void testDevice(const char *room)
         {
             auto event = i % 2 ? second : first;
             CHECK(WaitForSingleObject(event, 2000) == WAIT_OBJECT_0);
-            if (sent == count)
-                break;
-            feed(event);
+            if (sent < count)
+                feed(event);
+            else
+            {
+                CHECK(speech->status(&pos) == S_OK);
+                if (!pos.state)
+                    break;
+            }
         }
-        // 004F3745 calls 004F258E as soon as all packets have been submitted.
+        // Submitted packets still belong to the mixer until they finish.
         CHECK(speech->flush() == S_OK);
         QueryPerformanceCounter(&now);
         CHECK(speech->status(&pos) == S_OK);
@@ -274,7 +334,7 @@ static void testDevice(const char *room)
         printf("R01.000: %.4fs wall, %.4fs mixed of %.4fs, %.4fs flushed\n", wall, mixed, double(count) / sourceRate,
                double(count) / sourceRate - mixed);
         CHECK(std::abs(wall - mixed) < .08);
-        CHECK(std::abs(mixed - double((count - 1) / 4096 * 4096) / sourceRate) < .025);
+        CHECK(std::abs(mixed - double(count) / sourceRate) < .0001);
         Sleep(100);
     }
     CloseHandle(first);
@@ -345,8 +405,8 @@ static void testCue(const char *path, unsigned rate)
     auto center = mix(256);
     CHECK(center == mix(197));
     CHECK(center == mix(173, 0, false, 1.f, 997));
-    auto dry = mix(256, 0, false, 1.01f), wet = mix(256, 0, true, 1.01f), mid = mix(256, 0, false, 7.5f),
-         edge = mix(256, 0, false, 14.f);
+    auto dry = mix(256, 0, false, 1.01f), wet = mix(256, 0, true, 1.01f), mid = mix(256, 0, false, 9.6f),
+         edge = mix(256, 0, false, 18.2f);
     CHECK(wet == mix(197, 0, true, 1.01f));
     CHECK(!std::equal(dry.begin(), dry.end(), wet.begin()));
     auto left = mix(256, -1), right = mix(256, 1);
@@ -450,6 +510,30 @@ static void testSurround(unsigned rate)
             }
         return power;
     };
+    // Compare channel energy for centered narration in both output layouts.
+    auto narrationPower = [&](float level, bool surround) {
+        Mixer m(rate);
+        m.setRoom(0, 0);
+        auto &v = m.voices[0];
+        v.source.spatial = false;
+        v.source.model.gain = level;
+        int16_t cue[2048];
+        for (int i = 0; i < 2048; ++i)
+            cue[i] = int16_t(16000 * std::sin(6.283185307 * 1000 * i / sourceRate));
+        CHECK(v.submit({cue, 2048, nullptr}));
+        float samples[6 * 2048]{};
+        m.render(samples, 2048, nullptr, surround);
+        double power = 0;
+        for (float x : samples)
+            power += x * x;
+        return power;
+    };
+    for (bool surround : {false, true})
+    {
+        double full = narrationPower(1.f, surround);
+        CHECK(full > 1 && narrationPower(0.f, surround) == 0);
+        CHECK(std::abs(narrationPower(.25f, surround) / full - .0625) < .0001);
+    }
     auto voice = measure({20,0,-20},false);
     CHECK(voice[2]>1 && voice[0]+voice[1]+voice[3]+voice[4]+voice[5]==0);
     auto front = measure({0,0,20},true);
@@ -488,6 +572,7 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < signal.size(); ++i)
         signal[i] = int16_t(1200 * std::sin(i * 0.12) * std::sin(i * 3.14159265 / 4096));
     testMixer();
+    testRefill();
     testSurround(44100);
     testSurround(48000);
     if (argc == 2 && !strcmp(argv[1], "--bench"))
