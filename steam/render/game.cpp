@@ -273,7 +273,9 @@ struct SubtitleLayer
 };
 struct Display
 {
-    SubtitleLayer subtitles;
+    SubtitleLayer subtitles, narration;
+    P travelVoice = nullptr;
+    bool drawingVoice = false;
     GameplayPacer pacer;
     DragOverlay drag;
     Gpu gpu;
@@ -542,9 +544,11 @@ struct Display
         }
         if (!puzzle && !examine && !film)
             drag.draw(layer.data(), w, h);
+        bool voice = travelVoice && !narration.ink.empty() && !menu && !puzzle && !examine && backdrop.empty();
         gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
                     backdrop.empty() ? nullptr : backdrop.data(), examine, puzzle, heldPuzzle,
-                    film && movieDialog && !subtitles.ink.empty() ? subtitles.ink.data() : nullptr);
+                    voice ? narration.ink.data() :
+                    film && movieDialog && !subtitles.ink.empty() ? subtitles.ink.data() : nullptr, voice);
     }
     P movieDialog = nullptr;
     bool drawingCaptions = false;
@@ -1928,6 +1932,69 @@ catch (const std::exception &e)
     return 1;
 }
 #include "archives.inl"
+// This window speaks during travel while the destination panel is still
+// visible. Its paint timer can fire inside Load. Never capture and later
+// restore a stale rectangle from the moving panel.
+extern "C" void __fastcall TravelVoiceStart(P owner, void *, P text, int save)
+{
+    if (display)
+    {
+        // Both script narration and travel can use this same lower
+        // caption window. Other layouts include the upper room message.
+        bool lower = at<int>(owner, 0x18) == 500;
+        display->travelVoice = lower ? owner : nullptr;
+        display->drawingVoice = false;
+        display->narration.clear();
+        if (lower) save = 0;
+        report("Voice window y=%d overlay=%d", at<int>(owner, 0x18), lower);
+    }
+    game<void(__thiscall *)(P,P,int)>(0x49aad8)(owner, text, save);
+}
+extern "C" void __fastcall TravelVoiceStop(P owner, void *)
+{
+    auto d = display.get();
+    bool redraw = d && d->travelVoice == owner;
+    if (redraw)
+    {
+        d->travelVoice = nullptr;
+        d->drawingVoice = false;
+        d->narration.clear();
+    }
+    game<void(__thiscall *)(P)>(0x49ac17)(owner);
+    if (redraw && display.get() == d) d->present(false);
+}
+extern "C" void __fastcall VoiceBackground(P owner, void *, P canvas)
+{
+    if (display)
+    {
+        display->drawingVoice = display->travelVoice == owner;
+        report("Voice paint y=%d overlay=%d", at<int>(owner, 0x18), display->drawingVoice);
+        if (display->drawingVoice)
+            return display->narration.clear();
+    }
+    game<void(__thiscall *)(P,P)>(0x49b37e)(owner, canvas);
+}
+extern "C" void __fastcall VoiceShadow(P canvas, void *, char *text, int flags)
+{
+    // SubtitleLayer builds a soft outline from the foreground glyphs.
+    if (!display || !display->drawingVoice)
+        game<void(__thiscall *)(P,char *,int)>(0x4a75eb)(canvas, text, flags);
+}
+extern "C" void __fastcall VoiceText(P canvas, void *, char *text, int flags)
+{
+    auto draw = [&] { game<void(__thiscall *)(P,char *,int)>(0x4a75eb)(canvas, text, flags); };
+    if (!display || !display->drawingVoice) return draw();
+    // The voice window places its first baseline six pixels below its
+    // origin and advances 20 per line. Use the DVD four-line layout.
+    auto &x = at<int>(canvas, 0x4c), &y = at<int>(canvas, 0x50);
+    int oldX = x, oldY = y;
+    int line = (y - at<int>(display->travelVoice, 0x18) - 6) / 20;
+    x = 80;
+    y = 500 + std::clamp(line, 0, 3) * 15;
+    display->narration.paint([&](int j) { return canvasRow(canvas, j); }, draw);
+    x = oldX;
+    y = oldY;
+}
 // MovieSequenceView used to erase the entire bottom band before drawing
 // a cue. During travel the panel can already be on that same canvas.
 static bool separateSubtitles(P canvas)

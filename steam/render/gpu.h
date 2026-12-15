@@ -116,7 +116,8 @@ struct Gpu
     void draw(Rect rect);
     void compose(const Pixel *pixels, unsigned w, unsigned h, bool world, const MovieFit *movie = nullptr,
                  const Pixel *picture = nullptr, bool immediate = false, const Pixel *artwork = nullptr,
-                 bool examine = false, bool puzzle = false, bool heldPuzzle = false, const Pixel *subtitles = nullptr);
+                 bool examine = false, bool puzzle = false, bool heldPuzzle = false, const Pixel *subtitles = nullptr,
+                 bool overUI = false);
     std::vector<Pixel> readback();
 };
 } // namespace native

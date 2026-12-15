@@ -342,7 +342,7 @@ static D3D11_BOX visibleOverlay(const Pixel *pixels, unsigned w, unsigned h)
 }
 void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, const MovieFit *movie,
                   const Pixel *picture, bool immediate, const Pixel *artwork, bool examine, bool puzzle, bool heldPuzzle,
-                  const Pixel *subtitles)
+                  const Pixel *subtitles, bool overUI)
 {
     // The final gamma pass covers the matte and the artwork together.
     // Dominant borders in EXAM GIF/FLC files and OVERSEER.GIF respectively.
@@ -461,8 +461,7 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
                 {0, movie->full ? 0.f : float(MovieFit::top), 720.f, movie->full ? 480.f : float(MovieFit::lines)},
                 movie->full ? output(4, 3) : output(16, 9), true);
         }
-        if (picture && subtitles && movie && movie->applicable(w, h))
-        {
+        auto renderText = [&] {
             if (!subtitleView)
             {
                 auto t = desc(640, 80, color, D3D11_BIND_SHADER_RESOURCE);
@@ -474,7 +473,9 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             r.y += r.h * (400.f / 480.f);
             r.h *= 80.f / 480.f;
             renderLayer({0, 0, 640, 80}, r, false, false, true);
-        }
+        };
+        if (!overUI && picture && subtitles && movie && movie->applicable(w, h))
+            renderText();
         if (artwork && !examine && !puzzle)
         {
             if (!titleView)
@@ -492,6 +493,7 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             renderLayer({float((w - 640) / 2), float((h - 480) / 2), 640, 480}, output(640, 480));
         else if (hasUI)
             renderLayer({0, 0, float(w), float(h)}, canvas);
+        if (overUI && subtitles) renderText();
         ctx->OMSetRenderTargets(0, nullptr, nullptr);
     }
     if (adjust)

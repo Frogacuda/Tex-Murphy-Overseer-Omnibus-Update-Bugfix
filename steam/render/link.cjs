@@ -600,6 +600,19 @@ exe[raw(0x42c28)]=0x90
 assert.equal(exe[raw(0x13a56)],0xe8)
 assert.equal(0x413a5b+exe.readInt32LE(raw(0x13a57)),0x4132cc)
 branch(0x413a56,address('BrainMove'),0xe8)
+// Travel uses the voice window, separately from the movie selector.
+// Keep its timer and wrapping. Redirect the panel and both glyph passes.
+for (const [site, original, name] of [
+  ...[0x4507ea,0x4522f2,0x45256f,0x4831f9].map(site=>[site,0x49aad8,'TravelVoiceStart']),
+  ...[0x449d0f,0x452742,0x46b2c1,0x483391,0x49b786].map(site=>[site,0x49ac17,'TravelVoiceStop']),
+  [0x49ae86,0x49b37e,'VoiceBackground'], [0x49af9b,0x4a75eb,'VoiceShadow'],
+  [0x49b051,0x4a75eb,'VoiceText']
+]){
+  const p=raw(site-base)
+  assert.equal(exe[p],0xe8)
+  assert.equal(site+5+exe.readInt32LE(p+1),original)
+  branch(site,address(name),0xe8)
+}
 // Route both MovieSequenceView erase paths and the wrapped text to
 // the same layer. Full movie backdrops and list boxes are independent.
 for(const site of [0x48e9bd,0x48ea59]){

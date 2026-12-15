@@ -37,6 +37,31 @@ void slideTest(const std::filesystem::path &data)
                 require(pixel(241) == 0xff000000, "duplicate at 4:3 boundary");
         }
     }
+    // A travel line crosses the destination preview and extends onto
+    // the held picture. Transparent space must preserve both layers.
+    d.held.assign(720*480,0xff221133);
+    d.heldFit={true,false};
+    unsigned char voice[32]{};
+    d.travelVoice=voice;
+    d.narration.ink.assign(640*80,0);
+    for (int y=10;y<20;++y)
+        std::fill_n(d.narration.ink.data()+640*y+40,560,0xff00ff00);
+    auto travel=[&]{
+        d.layer.assign(d.w*d.h,transparent);
+        for (unsigned y=0;y<d.h;++y)
+            std::fill_n(d.layer.data()+d.w*y,400,0x117733);
+        d.composite();
+        return d.gpu.readback();
+    };
+    auto pixels=travel();
+    require(pixels[930*1920+500]==0xff00ff00 && pixels[930*1920+1000]==0xff00ff00 &&
+            pixels[990*1920+500]==0xff337711 && pixels[990*1920+1000]==0xff221133,
+            "travel narration over panel and still");
+    d.narration.clear();
+    pixels=travel();
+    require(pixels[930*1920+500]==0xff337711 && pixels[930*1920+1000]==0xff221133,
+            "travel narration removal");
+    puts("Travel voice over panel and held movie passed");
     puts("GRAPHIC8 panels and single widescreen surface passed");
 }
 void profileTest()
