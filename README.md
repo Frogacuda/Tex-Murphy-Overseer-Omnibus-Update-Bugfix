@@ -24,7 +24,7 @@ NOTE: While this is designed as a potential replacement for OVERSEER.EXE, both S
 | Sound | Positional sound required Intel RSX. | In-process mixing with distance, direction and room ambience. Stereo is the default. Optional 5.1 also preserves native movie surround. |
 | Music | The original driver path could fail during room entry; compatibility mode forced players to seek aftermarket MIDI drivers. | Score markers drive optional cached FLAC recordings or a Windows MIDI output. Missing MIDI devices leave the rest of the game playable. |
 | Animation | Accumulated timestamp errors could move objects back to the first key mid-cycle. | A monotonic clock samples the original keyframes directly and preserves time across loop boundaries, including Alcatraz patrols. |
-| Bugs | Innumerable original bugs have been fixed, some organically through replaced systems, and some requiring additional effort. This includes the animation bugs that made completing the Alcatraz section difficult, collision bugs, cursor logic bugs, the Gideon puzzle crash, and more |
+| Rounding Bugs | Many bugs present in the original game were the result of misaligned rounding errors that occurred less frequently on slower original hardware but nearly constantly on modern hardware | Intended behavior restored through better exception handling. These include the Alcatraz droid patrols, brain neuron puzzle, collision errors that could teleport players, and many more. |
 
 ## Scope
 
