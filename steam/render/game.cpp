@@ -1907,11 +1907,23 @@ catch (const std::exception &e)
     return 1;
 }
 #include "archives.inl"
+// MovieSequenceView used to erase the entire bottom band before drawing
+// a cue. During travel the panel can already be on that same canvas.
+static bool separateSubtitles(P canvas)
+{
+    return display && display->movieDialog && at<int>(canvas, 8) >= 800 && at<int>(canvas, 12) == 600;
+}
+extern "C" void __fastcall SubtitleClear(P canvas, void *, int x, int y, int right, int bottom)
+{
+    if (separateSubtitles(canvas))
+        return display->subtitles.clear();
+    game<void(__thiscall *)(P, int, int, int, int)>(0x4a4cfa)(canvas, x, y, right, bottom);
+}
 extern "C" void __fastcall SubtitleLine(P canvas, void *, char *text, int flags)
 {
     auto draw = [&] { game<void(__thiscall *)(P, char *, int)>(0x4a75eb)(canvas, text, flags); };
     auto d = display.get();
-    if (!d || !d->movieDialog || at<int>(canvas, 8) < 800 || at<int>(canvas, 12) != 600 ||
+    if (!separateSubtitles(canvas) ||
         at<int>(canvas, 0x4c) != 80 || at<int>(canvas, 0x50) < 500 || at<int>(canvas, 0x50) > 545)
         return draw();
     d->subtitles.paint([&](int y) { return canvasRow(canvas, y); }, draw);

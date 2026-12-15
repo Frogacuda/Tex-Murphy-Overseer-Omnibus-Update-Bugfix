@@ -600,7 +600,14 @@ exe[raw(0x42c28)]=0x90
 assert.equal(exe[raw(0x13a56)],0xe8)
 assert.equal(0x413a5b+exe.readInt32LE(raw(0x13a57)),0x4132cc)
 branch(0x413a56,address('BrainMove'),0xe8)
-// Isolate only MovieSequenceView's wrapped text. Other UI keeps its own scale.
+// Route both MovieSequenceView erase paths and the wrapped text to
+// the same layer. Full movie backdrops and list boxes are independent.
+for(const site of [0x48e9bd,0x48ea59]){
+  const p=raw(site-base)
+  assert.equal(exe[p],0xe8)
+  assert.equal(site+5+exe.readInt32LE(p+1),0x4a4cfa)
+  branch(site,address('SubtitleClear'),0xe8)
+}
 assert.equal(exe[raw(0x8ec72)],0xe8)
 assert.equal(0x48ec77+exe.readInt32LE(raw(0x8ec73)),0x4a75eb)
 branch(0x48ec72,address('SubtitleLine'),0xe8)
