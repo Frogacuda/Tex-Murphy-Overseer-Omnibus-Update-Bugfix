@@ -33,21 +33,81 @@ constexpr int restaurantTime(int ms)
     }
     return result;
 }
-METHOD MovieCaptions(P sequence, void *, int time)
+// Cue times were authored against elapsed milliseconds at the game's
+// playback speed. Convert the absolute player position once, including
+// the configured DVD offset. Never accumulate rounded field durations.
+int captionTime(int64_t position, float scale, int delay, bool restaurantReel)
 {
+    int ms = int(position * 1000 / dvd::wallRate);
+    if (restaurantReel)
+        return restaurantTime(ms);
+    return int(std::max<int64_t>(0, int64_t(ms) - delay) * double(scale));
+}
+
+template<class Draw>
+bool advanceCaptions(P sequence, int time, Draw draw)
+{
+    auto &last = at<int>(sequence, 0x88);
+    auto &current = at<P>(sequence, 0x94);
+    auto &index = at<int>(sequence, 0x9c);
+    if (time == last) return false;
+    P previous = current;
+    if (time < last)
+    {
+        // The original selector only scans forward. Restart its search
+        // without releasing the loaded text or the caption surface.
+        last = index = -1;
+        current = nullptr;
+    }
+    else if (current && index >= 0)
+    {
+        // Avoid a WinMan paint transaction on every movie wake. Records
+        // are variable length and their second word is the cue timestamp.
+        if (index + 1 >= at<int>(sequence, 0x98) ||
+            time < at<int>(current + at<int>(current, 0), 4))
+            return false;
+    }
+    draw(sequence, time);
+    return previous != current;
+}
+
+bool Display::syncCaptions()
+{
+    if (!movieDialog || !player || menu || still || inactive || changingFocus ||
+        player->mode() != 0x20e || at<int>(movieDialog, 0x27a))
+        return false;
+    P sequence = movieDialog + 0x105;
+    P settings = *game<P *>(0x53e850);
+    if (!settings || !at<int>(settings, 0x169) || !at<int>(sequence, 0) ||
+        !at<P>(sequence, 0x90) || at<int>(sequence, 0x98) <= 0)
+        return false;
     const auto path = reinterpret_cast<const char *>(sequence + 8);
     const auto len = strnlen(path, 128);
-    if (display && display->player && len >= 7 && len < 128 &&
+    bool special = len >= 7 && len < 128 &&
         (len == 7 || path[len - 8] == '\\' || path[len - 8] == '/') &&
-        !_stricmp(path + len - 7, "C41.000") && at<int>(sequence, 0x98) == int(std::size(restaurant)))
-    {
-        int ms = int(display->player->now() * 1000 / dvd::wallRate);
-        int mapped = restaurantTime(ms);
-        if (mapped != at<int>(sequence, 0x88))
-            report("Restaurant movie=%d legacy=%d cue=%d", ms, time, mapped);
-        time = mapped;
-    }
-    return game<int(__thiscall *)(P, int)>(0x48e66e)(sequence, time);
+        !_stricmp(path + len - 7, "C41.000") && at<int>(sequence, 0x98) == int(std::size(restaurant));
+    int delay = (at<unsigned char>(settings, 0x1d4) & 2) ? at<int>(settings, 0x20c) : 0;
+    int time = captionTime(player->now(), at<float>(movieDialog, 0x29a), delay, special);
+    drawingCaptions = true;
+    bool changed = advanceCaptions(sequence, time, game<void(__thiscall *)(P, int)>(0x48e66e));
+    drawingCaptions = false;
+    if (changed)
+        report("DVD caption movie=%lld track=%d index=%d", player->now()*1000/dvd::wallRate,
+               time, at<int>(sequence, 0x9c));
+    return changed;
+}
+
+// The dialog owns the caption sequence. It is valid only for the
+// duration of the modal call, including its original time-zero paint.
+METHOD MovieDialog(P dialog)
+{
+    auto owner = display.get();
+    P previous = owner ? owner->movieDialog : nullptr;
+    if (owner) owner->movieDialog = dialog;
+    int result = game<int(__thiscall *)(P)>(0x4c33d8)(dialog);
+    if (owner && display.get() == owner)
+        owner->movieDialog = previous;
+    return result;
 }
 METHOD ClipOpen(P c, void *, int type, char *path, HWND owner, int x, int y, int w, int h, int options, int flags)
 {

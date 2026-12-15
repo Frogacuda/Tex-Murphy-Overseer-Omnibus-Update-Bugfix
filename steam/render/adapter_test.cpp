@@ -515,6 +515,45 @@ try
         require(attempts == 5 && blocked == 444 && y == 20, "brain blocked vessel");
     }
 
+    {
+        // Exercise a packed sequence with varying record lengths. The
+        // callback stands in for the original forward-only text renderer.
+        unsigned char seq[0xb8]{}, records[96]{};
+        P rows[] = {records, records+24, records+56};
+        int starts[] = {1,1000,2000};
+        at<int>(seq,0x98)=3;
+        at<int>(seq,0x9c)=at<int>(seq,0x88)=-1;
+        at<int>(rows[0],0)=24;
+        at<int>(rows[1],0)=32;
+        for (int i=0;i<3;++i) at<int>(rows[i],4)=starts[i];
+        int calls=0;
+        auto draw=[&](P sequence,int ms) {
+            ++calls;
+            auto &index=at<int>(sequence,0x9c);
+            require(ms>=at<int>(sequence,0x88),"forward-only caption selector");
+            if (index==-1) require(!at<P>(sequence,0x94),"reset caption pointer");
+            while (index<2 && starts[index+1]<=ms) ++index;
+            if (index>=0) at<P>(sequence,0x94)=rows[index];
+            at<int>(sequence,0x88)=ms;
+        };
+        require(advanceCaptions(seq,1,draw),"first caption");
+        require(!advanceCaptions(seq,999,draw) && calls==1,"no extra caption paints");
+        require(advanceCaptions(seq,2300,draw) && at<int>(seq,0x9c)==2,"catch up after stall");
+        require(!advanceCaptions(seq,2300,draw) && !advanceCaptions(seq,5000,draw) && calls==2,
+                "paused and final caption");
+        require(advanceCaptions(seq,1000,draw) && at<int>(seq,0x9c)==1,"seek to earlier line");
+        require(advanceCaptions(seq,1,draw) && at<int>(seq,0x9c)==0,"replay");
+        require(captionTime(dvd::wallRate,0.93f,0,false)==930 &&
+                captionTime(dvd::wallRate,0.5f,200,false)==400 &&
+                captionTime(0,0.93f,100,false)==0,"DVD multiplier and offset");
+        for (const auto &cue:restaurant)
+        {
+            int64_t ticks=(int64_t(cue.movieMs)*dvd::wallRate+999)/1000;
+            require(captionTime(ticks,0.91f,0,true)==cue.trackMs,"movie clock restaurant onset");
+            if (ticks) require(captionTime(ticks-1,0.91f,0,true)<cue.trackMs,"restaurant boundary");
+        }
+        puts("Video-clock caption thresholds, stall, seek and replay passed");
+    }
     // Check each caption transition against the original DVD trailer.
     std::ifstream reel(std::filesystem::path(argv[1]) / "C41/C41.000", std::ios::binary);
     auto number = [&]() {
@@ -1050,7 +1089,12 @@ try
     }
     MoviePause();
     require(!d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "paused movie");
+    auto frozen=captionTime(d.player->now(),0.93f,0,false);
+    Sleep(120);
+    d.pump();
+    require(captionTime(d.player->now(),0.93f,0,false)==frozen,"caption clock frozen during pause");
     require(!MovieRun() && d.suppressIdleCommand(SC_SCREENSAVE, hwnd), "resumed movie");
+    require(captionTime(d.player->now(),0.93f,0,false)<frozen+100,"resume excludes pause duration");
     LARGE_INTEGER hz{}, at{}, prev{};
     QueryPerformanceFrequency(&hz);
     std::vector<double> gaps;

@@ -497,17 +497,19 @@ struct Display
         gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
                     backdrop.empty() ? nullptr : backdrop.data(), examine, puzzle, heldPuzzle);
     }
+    P movieDialog = nullptr;
+    bool drawingCaptions = false;
+    bool syncCaptions();
     void pump()
     {
-        if (!player || busy || !movie.active)
+        if (!player || busy || drawingCaptions || !movie.active)
             return;
         try
         {
-            if (player->tick())
-            {
-                movieProgress();
+            bool picture = player->tick();
+            if (picture) movieProgress();
+            if (syncCaptions() || picture)
                 present(false);
-            }
             if (player && player->mode() == 0x20d)
                 retain();
         }

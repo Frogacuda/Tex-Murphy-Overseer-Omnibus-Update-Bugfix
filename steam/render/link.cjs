@@ -600,10 +600,14 @@ exe[raw(0x42c28)]=0x90
 assert.equal(exe[raw(0x13a56)],0xe8)
 assert.equal(0x413a5b+exe.readInt32LE(raw(0x13a57)),0x4132cc)
 branch(0x413a56,address('BrainMove'),0xe8)
-// Only the DVD timer invokes this callback. Leave the initial draw and other players alone.
+// Retain elapsed time for skip and end checks. Only the movie pump
+// advances subtitles, while the modal dialog owns the sequence.
 assert.equal(exe[raw(0x5cf81)],0xe8)
 assert.equal(0x45cf86+exe.readInt32LE(raw(0x5cf82)),0x48e66e)
-branch(0x45cf81,address('MovieCaptions'),0xe8)
+redirect(0x45ce97,0x45cf86,'DVD caption wall clock')
+assert.equal(exe[raw(0x5e68a)],0xe8)
+assert.equal(0x45e68f+exe.readInt32LE(raw(0x5e68b)),0x4c33d8)
+branch(0x45e68a,address('MovieDialog'),0xe8)
 // Keep the original scan converter and layout callbacks callable. The former
 // Present method is already replaced. Use its dead tail for import thunks.
 for(const [va,target,symbol,expected] of [[0x40c2f0,0x4a92cd,'NotebookStill',1],[0x40c2b0,0x4f2b1f,'SoundLevel',2],[0x40c2c0,0x414e2e,'MusicLevel',2],[0x40c2a0,0x46985b,'LoadOptions',3],[0x503950,0x44462f,'MenuSession',1],[0x503960,0x444153,'MenuFinish',18],[0x40c2e0,0x48d1d0,'SpriteScan',26],[0x5038f0,0x48d1d0,'Scan',61],[0x503900,0x49a940,'Caption',2],[0x503910,0x49b8be,'CaptionMove',8],[0x503920,0x4d2973,'LookCenter',1],[0x503930,0x4a4cfa,'Backdrop',5],[0x503940,0x4a4cfa,'TitleBackdrop',1]]){

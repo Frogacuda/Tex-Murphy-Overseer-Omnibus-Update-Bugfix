@@ -22,6 +22,8 @@ The camera can expand horizontally. The interface uses a height-based scale with
 
 [Native playback](steam/render/native/README.md) reads local DVD program streams. A worker decodes video and sound ahead of presentation. Authored field order and repeat flags control reconstruction. The decoder deblocks field rows and grades shadows. The notebook still uses the same grade once, before the shared display gamma pass.
 
+The [DVD caption selector](steam/render/runtime.inl) uses absolute playback position before compositing each update. It applies the original movie multiplier and optional DVD delay, with the existing C41.000 cue map for the restaurant scene. After a stall it selects the latest due cue. A backward seek resets the forward scan without discarding the loaded text. The dialog timer still checks for skips and completion.
+
 The clock advances at 60 fields per second. Audio resampling follows the same speed adjustment. Buffer sizes include every channel, while timestamps and seeks count sample frames. The last presented picture stays available during a dialogue hold. A room or opaque menu replaces it. Fit movies inside the available screen without cropping. Apply brightness after compositing the complete picture.
 
 ## Focus during playback
