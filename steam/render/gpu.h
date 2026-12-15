@@ -84,7 +84,7 @@ struct Gpu
     ComPtr<ID3D11Device> dev;
     ComPtr<ID3D11DeviceContext> ctx;
     ComPtr<IDXGISwapChain> swap;
-    ComPtr<ID3D11Texture2D> scene, finalImage, ui, dvdImage, titleImage;
+    ComPtr<ID3D11Texture2D> scene, finalImage, ui, dvdImage, titleImage, subtitleImage;
     ComPtr<ID3D11RenderTargetView> sceneView, finalView;
     ComPtr<ID3D11DepthStencilView> z;
     ComPtr<ID3D11VertexShader> vs, vsUI;
@@ -102,7 +102,7 @@ struct Gpu
     ComPtr<ID3D11BlendState> cutout, over;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11Buffer> verts, view;
-    ComPtr<ID3D11ShaderResourceView> uiView, dvdView, titleView;
+    ComPtr<ID3D11ShaderResourceView> uiView, dvdView, titleView, subtitleView;
     std::array<ComPtr<ID3D11ShaderResourceView>, 256> textures;
     std::array<bool, 256> keyed{};
     std::vector<Vertex> stream;
@@ -116,7 +116,7 @@ struct Gpu
     void draw(Rect rect);
     void compose(const Pixel *pixels, unsigned w, unsigned h, bool world, const MovieFit *movie = nullptr,
                  const Pixel *picture = nullptr, bool immediate = false, const Pixel *artwork = nullptr,
-                 bool examine = false, bool puzzle = false, bool heldPuzzle = false);
+                 bool examine = false, bool puzzle = false, bool heldPuzzle = false, const Pixel *subtitles = nullptr);
     std::vector<Pixel> readback();
 };
 } // namespace native

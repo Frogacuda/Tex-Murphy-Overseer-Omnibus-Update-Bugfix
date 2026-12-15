@@ -71,6 +71,17 @@ bool advanceCaptions(P sequence, int time, Draw draw)
     return previous != current;
 }
 
+// Match only a complete DVD filename. All languages share the movie clock.
+float captionRate(const char *file, float fallback)
+{
+    if (!file) return fallback;
+    if (!_stricmp(file,"C14.020") || !_stricmp(file,"C24.000")) return 0.91f;
+    if (!_stricmp(file,"C11.026") || !_stricmp(file,"C06.008")) return 0.99f;
+    // The edit ends after cue 57. The remaining dialogue is absent.
+    if (!_stricmp(file,"C47.032")) return 1.287f;
+    return fallback;
+}
+
 bool Display::syncCaptions()
 {
     if (!movieDialog || !player || menu || still || inactive || changingFocus ||
@@ -83,13 +94,16 @@ bool Display::syncCaptions()
         return false;
     const auto path = reinterpret_cast<const char *>(sequence + 8);
     const auto len = strnlen(path, 128);
-    bool special = len >= 7 && len < 128 &&
-        (len == 7 || path[len - 8] == '\\' || path[len - 8] == '/') &&
-        !_stricmp(path + len - 7, "C41.000") && at<int>(sequence, 0x98) == int(std::size(restaurant));
+    const char *file = len >= 7 && len < 128 &&
+        (len == 7 || path[len - 8] == '\\' || path[len - 8] == '/') ? path + len - 7 : nullptr;
+    bool special = file && !_stricmp(file, "C41.000") && at<int>(sequence, 0x98) == int(std::size(restaurant));
     int delay = (at<unsigned char>(settings, 0x1d4) & 2) ? at<int>(settings, 0x20c) : 0;
-    int time = captionTime(player->now(), at<float>(movieDialog, 0x29a), delay, special);
+    int time = captionTime(player->now(), captionRate(file, at<float>(movieDialog, 0x29a)), delay, special);
     drawingCaptions = true;
-    bool changed = advanceCaptions(sequence, time, game<void(__thiscall *)(P, int)>(0x48e66e));
+    bool changed = advanceCaptions(sequence, time, [&](P seq, int t) {
+        subtitles.clear();
+        game<void(__thiscall *)(P, int)>(0x48e66e)(seq, t);
+    });
     drawingCaptions = false;
     if (changed)
         report("DVD caption movie=%lld track=%d index=%d", player->now()*1000/dvd::wallRate,
@@ -103,10 +117,18 @@ METHOD MovieDialog(P dialog)
 {
     auto owner = display.get();
     P previous = owner ? owner->movieDialog : nullptr;
-    if (owner) owner->movieDialog = dialog;
+    SubtitleLayer previousText;
+    if (owner)
+    {
+        std::swap(previousText, owner->subtitles);
+        owner->movieDialog = dialog;
+    }
     int result = game<int(__thiscall *)(P)>(0x4c33d8)(dialog);
     if (owner && display.get() == owner)
+    {
         owner->movieDialog = previous;
+        std::swap(previousText, owner->subtitles);
+    }
     return result;
 }
 METHOD ClipOpen(P c, void *, int type, char *path, HWND owner, int x, int y, int w, int h, int options, int flags)

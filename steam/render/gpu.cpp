@@ -341,7 +341,8 @@ static D3D11_BOX visibleOverlay(const Pixel *pixels, unsigned w, unsigned h)
     return box;
 }
 void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, const MovieFit *movie,
-                  const Pixel *picture, bool immediate, const Pixel *artwork, bool examine, bool puzzle, bool heldPuzzle)
+                  const Pixel *picture, bool immediate, const Pixel *artwork, bool examine, bool puzzle, bool heldPuzzle,
+                  const Pixel *subtitles)
 {
     // The final gamma pass covers the matte and the artwork together.
     // Dominant borders in EXAM GIF/FLC files and OVERSEER.GIF respectively.
@@ -407,12 +408,12 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             ctx->UpdateSubresource(ui.Get(), 0, &upload, pixels + upload.top * w + upload.left, 4 * w, 0);
         }
         ctx->PSSetConstantBuffers(0, 1, view.GetAddressOf());
-        auto renderLayer = [&](Rect src, Rect r, bool video = false, bool backdrop = false) {
+        auto renderLayer = [&](Rect src, Rect r, bool video = false, bool backdrop = false, bool text = false) {
             float data[] = {src.x, src.y, src.w, src.h, 1.f, 0, 0, 0};
             ctx->UpdateSubresource(view.Get(), 0, nullptr, data, 0, 0);
             D3D11_VIEWPORT vp{r.x, r.y, r.w, r.h, 0, 1};
             ctx->RSSetViewports(1, &vp);
-            if (sparse && !video && !backdrop)
+            if (sparse && !video && !backdrop && !text)
             {
                 float sx = r.w / w, sy = r.h / h;
                 D3D11_RECT clip{LONG(std::floor(r.x + (box.left - .5f) * sx)),
@@ -440,7 +441,8 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             ctx->PSSetShader(shader, nullptr, 0);
             ctx->PSSetSamplers(0, 1, clamp.GetAddressOf());
             ctx->PSSetShaderResources(0, 1,
-                                      video      ? dvdView.GetAddressOf()
+                                      text       ? subtitleView.GetAddressOf()
+                                      : video    ? dvdView.GetAddressOf()
                                       : backdrop ? titleView.GetAddressOf()
                                                  : uiView.GetAddressOf());
             ctx->Draw(3, 0);
@@ -458,6 +460,20 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             renderLayer(
                 {0, movie->full ? 0.f : float(MovieFit::top), 720.f, movie->full ? 480.f : float(MovieFit::lines)},
                 movie->full ? output(4, 3) : output(16, 9), true);
+        }
+        if (picture && subtitles && movie && movie->applicable(w, h))
+        {
+            if (!subtitleView)
+            {
+                auto t = desc(640, 80, color, D3D11_BIND_SHADER_RESOURCE);
+                check(dev->CreateTexture2D(&t, nullptr, subtitleImage.ReleaseAndGetAddressOf()));
+                check(dev->CreateShaderResourceView(subtitleImage.Get(), nullptr, subtitleView.ReleaseAndGetAddressOf()));
+            }
+            ctx->UpdateSubresource(subtitleImage.Get(), 0, nullptr, subtitles, 640 * 4, 0);
+            auto r = output(640, 480);
+            r.y += r.h * (400.f / 480.f);
+            r.h *= 80.f / 480.f;
+            renderLayer({0, 0, 640, 80}, r, false, false, true);
         }
         if (artwork && !examine && !puzzle)
         {

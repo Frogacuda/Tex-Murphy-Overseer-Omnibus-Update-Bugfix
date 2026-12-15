@@ -600,6 +600,10 @@ exe[raw(0x42c28)]=0x90
 assert.equal(exe[raw(0x13a56)],0xe8)
 assert.equal(0x413a5b+exe.readInt32LE(raw(0x13a57)),0x4132cc)
 branch(0x413a56,address('BrainMove'),0xe8)
+// Isolate only MovieSequenceView's wrapped text. Other UI keeps its own scale.
+assert.equal(exe[raw(0x8ec72)],0xe8)
+assert.equal(0x48ec77+exe.readInt32LE(raw(0x8ec73)),0x4a75eb)
+branch(0x48ec72,address('SubtitleLine'),0xe8)
 // Retain elapsed time for skip and end checks. Only the movie pump
 // advances subtitles, while the modal dialog owns the sequence.
 assert.equal(exe[raw(0x5cf81)],0xe8)

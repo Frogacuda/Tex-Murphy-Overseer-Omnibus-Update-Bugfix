@@ -231,8 +231,49 @@ struct DragOverlay
     }
 };
 #include "pacing.inl"
+// The 800x600 profile wraps DVD text to 580 pixels at x=80,
+// with up to four rows starting at y=500..545. Let the game paint
+// those glyphs on black, then restore the underlying interactive UI.
+struct SubtitleLayer
+{
+    std::vector<Pixel> saved, ink;
+    void clear() { ink.clear(); }
+
+    template<class Row, class Draw>
+    void paint(Row row, Draw draw)
+    {
+        constexpr int width = 640, height = 80;
+        saved.resize(width * height);
+        ink.resize(width * height);
+        Pixel *lines[height];
+        for (int y = 0; y < height; ++y)
+        {
+            auto p = lines[y] = row(490 + y) + 50;
+            std::copy_n(p, width, saved.data() + y * width);
+            std::fill_n(p, width, 0u);
+        }
+        draw();
+        for (int y = 0; y < height; ++y)
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                auto c = lines[y][x];
+                if (!(c & 0xffffff)) continue;
+                int i = y * width + x;
+                ink[i] = rgba(c, false);
+                auto edge = [&](int j) { if (!ink[j]) ink[j] = 0xb0000000u; };
+                if (x) edge(i - 1);
+                if (x + 1 < width) edge(i + 1);
+                if (y) edge(i - width);
+                if (y + 1 < height) edge(i + width);
+            }
+            std::copy_n(saved.data() + y * width, width, lines[y]);
+        }
+    }
+};
 struct Display
 {
+    SubtitleLayer subtitles;
     GameplayPacer pacer;
     DragOverlay drag;
     Gpu gpu;
@@ -495,7 +536,8 @@ struct Display
         if (!puzzle && !examine && !film)
             drag.draw(layer.data(), w, h);
         gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
-                    backdrop.empty() ? nullptr : backdrop.data(), examine, puzzle, heldPuzzle);
+                    backdrop.empty() ? nullptr : backdrop.data(), examine, puzzle, heldPuzzle,
+                    film && movieDialog && !subtitles.ink.empty() ? subtitles.ink.data() : nullptr);
     }
     P movieDialog = nullptr;
     bool drawingCaptions = false;
@@ -1865,6 +1907,15 @@ catch (const std::exception &e)
     return 1;
 }
 #include "archives.inl"
+extern "C" void __fastcall SubtitleLine(P canvas, void *, char *text, int flags)
+{
+    auto draw = [&] { game<void(__thiscall *)(P, char *, int)>(0x4a75eb)(canvas, text, flags); };
+    auto d = display.get();
+    if (!d || !d->movieDialog || at<int>(canvas, 8) < 800 || at<int>(canvas, 12) != 600 ||
+        at<int>(canvas, 0x4c) != 80 || at<int>(canvas, 0x50) < 500 || at<int>(canvas, 0x50) > 545)
+        return draw();
+    d->subtitles.paint([&](int y) { return canvasRow(canvas, y); }, draw);
+}
 #include "runtime.inl"
 // The puzzle is a 640x480 dialog. The original cursor rectangle uses
 // exclusive right/bottom edges, inset by 15 logical pixels.

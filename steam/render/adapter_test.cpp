@@ -546,6 +546,22 @@ try
         require(captionTime(dvd::wallRate,0.93f,0,false)==930 &&
                 captionTime(dvd::wallRate,0.5f,200,false)==400 &&
                 captionTime(0,0.93f,100,false)==0,"DVD multiplier and offset");
+        require(captionRate("C14.020",0.99f)==0.91f && captionRate("c24.000",0.99f)==0.91f &&
+                captionRate("C11.026",0.93f)==0.99f && captionRate("C06.008",0.93f)==0.99f &&
+                captionRate("C14.021",0.93f)==0.93f, "reviewed caption rates");
+        int cut=captionTime(dvd::wallRate*2696LL/10-1,captionRate("C47.032",1.30f),0,false);
+        require(cut>=345868 && cut<349874,"C47 ends on cue 57");
+        SubtitleLayer sub;
+        std::vector<Pixel> page(800*600,0x123456);
+        auto row=[&](int y){return page.data()+800*y;};
+        for (int y : {500,515,530,545})
+            sub.paint(row,[&]{std::fill_n(row(y)+80,580,0xffffff);});
+        require(page==std::vector<Pixel>(800*600,0x123456),"subtitle paint restores UI");
+        for (int y : {10,25,40,55})
+            require(sub.ink[y*640+30]==0xffffffff && sub.ink[y*640+609]==0xffffffff &&
+                    sub.ink[y*640+610]==0xb0000000,"four subtitle rows and outlines");
+        sub.clear();
+        require(sub.ink.empty(),"subtitle clear");
         for (const auto &cue:restaurant)
         {
             int64_t ticks=(int64_t(cue.movieMs)*dvd::wallRate+999)/1000;

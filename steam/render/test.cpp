@@ -99,6 +99,15 @@ void movieTest(unsigned width, unsigned height, unsigned left, unsigned top)
             const bool inside = x >= left && x < width - left && y >= top && y < height - top;
             require(pixels[y * width + x] == (inside ? picture : 0xff000000), "FMV fit and edges");
         }
+    std::vector<Pixel> strip(640 * 80);
+    for (int y = 10; y < 70; ++y)
+        std::fill_n(strip.data() + y * 640 + 30, 580, caption);
+    gpu.compose(frame.data(), 800, 600, false, &movie, film.data(), false, nullptr, false, false, false, strip.data());
+    auto text = gpu.readback();
+    for (int x : {-288, 288})
+        for (int y : {412, 467})
+            require(text[(height*y/480)*width + width/2 + x*int(height)/480] == caption, "640 caption fit");
+    require(text[(height*405/480)*width + width/2] != caption, "caption top");
     if (width == 1600)
     {
         std::fill_n(frame.data() + 800 * 550, 800 * 20, caption);
