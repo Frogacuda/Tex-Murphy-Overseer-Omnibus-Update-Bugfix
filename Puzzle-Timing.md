@@ -1,6 +1,6 @@
 # Puzzle timing
 
-## v0047 timing changes
+## Runtime behavior
 
 WinMan uses monotonic millisecond deadlines for all ten timer slots. Windows wakes the dispatcher, and each slot checks its own deadline. Ordinary jitter carries into the next interval. A stall that misses a full period schedules one callback and starts a new period. Focus and manual pauses retain the time left and can overlap. The original callbacks and cancellation paths remain in use.
 
@@ -8,19 +8,13 @@ The briefcase uses the game's 108 ms request. The brain and computer animations 
 
 The script clock consumes complete 100 ms intervals, retains partial intervals across updates and clears expired flags at zero. Loading a scene resets the clock baseline. Background time is excluded. These changes leave the media clocks independent.
 
-## v0046 audit baseline
+## Original Steam behavior
 
 The Steam special dispatcher at 004141B0 reads 32 five-byte records from 0053A7D0. Four route to a no-op. The other 28 include several variants, a phone and a video interface. Names below use resource stems where a story name is uncertain. Addresses are preferred Steam virtual addresses in hexadecimal. Slots are decimal.
 
-The audit compared all 32 dispatch pointers and the initialization, pointer movement and timer callbacks of all 28 active modules against the installed v0046 image. It followed the Steam code and checked the adapter redirects, including the modal and nested dispatch waits. This was static inspection and arithmetic testing. It does not establish actual wall-clock durations on Windows or cover every script, child window or save state in play.
+The inventory records static dispatch and timer paths. Actual intervals depend on message delivery. Keep drag events responsive while waiting for timer callbacks. The briefcase and computer loops dispatch messages while idle.
 
-## Findings
-
-No additional puzzle state loop was found that advances once per unrestricted CPU iteration like the v0045 conversation prompt. Input-driven changes can still depend on the rate of incoming mouse events. Avoid throttling drag events or advancing puzzle counters on each monitor refresh.
-
-The common dialog path drains messages and waits when idle. Two private animation loops use the same idle-aware dispatch in v0046. Their 108 and 52 ms values are **requests**, not verified delivery intervals. In both cases the timer callback advances the animation. The loop itself handles messages.
-
-### Shared timer precision
+### Original timer precision
 
 WinMan forwards timer registrations to 004EDA63. It requests a 54 ms Windows timer and stores max(1, floor(requested_ms / 55)) for each positive interval. Callback 004ED8D0 decrements each active, unpaused counter once per delivered tick. Delayed or coalesced messages can slow it down. These are nominal periods, excluding delivery jitter and initial phase.
 
@@ -36,17 +30,15 @@ WinMan forwards timer registrations to 004EDA63. It requests a 54 ms Windows tim
 | 1000 | 18 | 972 | Countdown and instruction checks |
 | 3000 | 54 | 2916 | Brain secondary timer |
 
-The briefcase advances one frame per timer callback at 00439B1A. The two SPECIAL.LS files BRIEFLOC.FLC and BRIEFEDG.FLC have 71 ms header speeds. The game's requested 108 ms and the files' 71 ms differ. Compare the animation against a reference before choosing a target.
+The briefcase advances one frame per timer callback at 00439B1A. The two SPECIAL.LS files BRIEFLOC.FLC and BRIEFEDG.FLC have 71 ms header speeds. The game's requested 108 ms and the files' 71 ms differ. The update follows the game timer.
 
 ### Circuit countdown
 
 In timed mode 00475245 converts saved tenths to ticks with floor(tenths × 100 / 55). On exit 004749AC writes floor(ticks × 55 / 100). With no elapsed ticks, starting at 300 tenths gives 299, 298, 297, then stays at 297. This is an arithmetic simulation. Actual play can consume time too. Callback 00475C2F reloads 545 ticks per subsequent stage, nominally 29.43 seconds at 54 ms per tick. The remaining-time calculation at 00476613 budgets 30 seconds per subsequent stage.
 
-Prefer preserving elapsed fractions internally and keeping the existing save unit. Check pause, resume, zero crossing and the final stage before changing the timer provider. Do not replay a burst of missed callbacks after a stall.
-
 ### Waiting without progress
 
-The phone has synchronous status waits through 0044273C from 00423119. The plate calls that helper conditionally. Circuit exit at 004755B8 can poll status continuously too. These paths can consume CPU while waiting for a cue. They do not advance a puzzle counter per poll. Test completion, cancellation and loss of focus separately. No playback changes were made.
+The phone has synchronous status waits through 0044273C from 00423119. The plate calls that helper conditionally. Circuit exit at 004755B8 can poll status continuously too. These paths can consume CPU while waiting for a cue. They do not advance a puzzle counter per poll. Test completion, cancellation and loss of focus separately.
 
 ## Module inventory
 

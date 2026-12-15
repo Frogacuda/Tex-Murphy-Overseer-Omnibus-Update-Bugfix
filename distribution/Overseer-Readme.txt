@@ -1,5 +1,5 @@
 TEX MURPHY - OVERSEER
-Omnibus Fix v0033 for Windows
+Omnibus Fix v0058 for Windows
 
 This update uses your installed game data. The program is based on the
 Steam edition. It includes the video decoder and requires no codec pack,
@@ -27,6 +27,17 @@ the whole picture. The midpoint restores the original level.
 Advanced Preferences offers a hardware renderer and a software fallback.
 Turn off Trilinear for sharp, unfiltered textures. Anisotropy requires
 filtering. Software rendering disables anisotropy and multisampling.
+
+CONTROLS
+
+Choose Classic or Modern in Config > Keyboard and press OK. Classic is
+the default. Each layout keeps its own bindings. The Modern layout and
+the selected scheme are shared across player profiles.
+
+In Modern, press the right mouse button or Space to switch between
+pointing and mouse look. You can reassign Movement Toggle. W/S move
+forward and back, A/D strafe, and the arrow keys do the same unless
+assigned elsewhere. Tap Ctrl to crouch or stand.
 
 During exploration, scroll the wheel to look up or down. The keyboard
 uses the active player's pitch bindings, which may vary by profile.

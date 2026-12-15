@@ -9,7 +9,8 @@ $results=0..5|ForEach-Object -Parallel {
   $dir=$using:dir
   $result=& "$dir/native/build/NativeTest.exe" $using:game "$dir/list$_.csv" 2>&1
   $result | Set-Content "$dir/group$_.log"
-  if($LASTEXITCODE -or ($result -join " ") -notmatch '^(\d+) movies, (\d+) pictures, (\d+) surround, (\d+) pack repairs, (\d+) concealed audio frames'){throw "Group $_ failed $result"}
+  # Per-clip checks may print diagnostics before the final inventory line.
+  if($LASTEXITCODE -or !($result) -or @($result)[-1] -notmatch '^(\d+) movies, (\d+) pictures, (\d+) surround, (\d+) pack repairs, (\d+) concealed audio frames$'){throw "Group $_ failed $result"}
   [pscustomobject]@{Movies=[int]$Matches[1];Frames=[int]$Matches[2];Surround=[int]$Matches[3];Repairs=[int]$Matches[4];Gaps=[int]$Matches[5]}
 } -ThrottleLimit 6
 if (@($results).Count -ne 6) { throw "Incomplete movie inventory" }

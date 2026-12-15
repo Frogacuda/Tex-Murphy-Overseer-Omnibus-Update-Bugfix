@@ -12,7 +12,11 @@ NOTE: While this is designed as a potential replacement for OVERSEER.EXE, both S
 
 [Player guide](distribution/Overseer-Readme.txt) · [Design and maintenance](Design.md) · [Build and package](Building.md) · [Maintenance record](Maintenance.md)
 
-## Omnibus v0041
+## Omnibus v0058
+
+Since v0041, exploration has an optional Modern control scheme and more precise movement along walls and around corners. Room updates follow the monitor refresh rate. Puzzle timers preserve elapsed time across updates, and the cursor stays responsive during narration.
+
+Puzzle artwork now scales to fit the display while retaining its proportions. Subtitles follow the movie clock, including after skips and seeks. Speech overlays preserve the interface underneath them, and notebook stills use color levels matched to DVD playback.
 
 | Area | Original behavior | Windows update |
 |---|---|---|
@@ -24,13 +28,13 @@ NOTE: While this is designed as a potential replacement for OVERSEER.EXE, both S
 | Sound | Positional sound required Intel RSX. | In-process mixing with distance, direction and room ambience. Stereo is the default. Optional 5.1 also preserves native movie surround. |
 | Music | The original driver path could fail during room entry; compatibility mode forced players to seek aftermarket MIDI drivers. | Score markers drive optional cached FLAC recordings or a Windows MIDI output. Missing MIDI devices leave the rest of the game playable. |
 | Animation | Accumulated timestamp errors could move objects back to the first key mid-cycle. | A monotonic clock samples the original keyframes directly and preserves time across loop boundaries, including Alcatraz patrols. |
-| Rounding Bugs | Many bugs present in the original game were the result of misaligned rounding errors that occurred less frequently on slower original hardware but nearly constantly on modern hardware | Intended behavior restored through better exception handling. These include the Alcatraz droid patrols, brain neuron puzzle, collision errors that could teleport players, and many more. |
+| Timing and movement | Integer conversion discarded partial steps and shortened some puzzle timers. | Movement retains small steps. Timers preserve fractional intervals and resume from the remaining time after a pause. |
 
 ## Optional Modern controls
 
 In Config > Keyboard, click the Classic or Modern button to switch layouts. OK applies changes and Cancel discards them. Defaults resets the selected layout. Classic remains the default and keeps each player's original profile keys. The selected scheme and Modern bindings are shared across profiles in Tex.ini.
 
-In Modern, right-click to switch between pointing at objects and looking around with the mouse. W/S move forward and back, A/D strafe, and the arrow keys duplicate these actions unless explicitly assigned elsewhere. Tap Ctrl to crouch or stand. Page Up raises the viewpoint and X restores eye level.
+In Modern, right-click or press Space (remappable as Movement Toggle) to switch between pointing at objects and looking around with the mouse. W/S move forward and back, A/D strafe, and the arrow keys duplicate these actions unless explicitly assigned elsewhere. Tap Ctrl to crouch to 30% of standing eye height or stand back up. Page Up raises the viewpoint and X restores eye level.
 
 ## Scope
 

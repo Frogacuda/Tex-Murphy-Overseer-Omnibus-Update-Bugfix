@@ -22,9 +22,9 @@ The integrated tests need the installed game data and a working Windows desktop.
 ## Package
 
 ```powershell
-./Package.ps1 -BuildDir './build/native-<guid>' -Destination 'D:/Releases/v0033'
+./Package.ps1 -BuildDir './build/native-<guid>' -Destination 'D:/Releases/v0058'
 ```
 
-The packager checks the executable imports, expected files and SHA-256 hashes before and after ZIP extraction. It refuses to overwrite an existing package. The executable has an embedded manifest. Ship the readme and decoder notices with it.
+The packager checks the executable imports and compares the release labels in the player guide and decoder notices. It verifies the file list and SHA-256 hashes before and after ZIP extraction. It refuses to overwrite an existing package. The executable has an embedded manifest. Ship the readme and decoder notices with it.
 
 Run `./Join-Music.ps1` to assemble and verify the optional [sample music ZIP](archives/README.md). To make a separate copy from approved masters, run Package-Music.ps1 with -Source pointing to the eight FLACs and CC-BY-4.0.txt, and -Destination pointing to an empty output directory. See [Recorded music](Recorded-Music.md) for timing and credits.

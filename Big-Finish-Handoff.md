@@ -1,4 +1,4 @@
-# Big Finish Games | Overseer Omnibus v0033 Steam handoff
+# Big Finish Games | Overseer Omnibus v0058 Steam handoff
 
 **Release action for Big Finish** — Set the storefront launch target to Overseer-Omnibus-Fix.exe. The executable contains its own manifest. Remove legacy compatibility actions from the installer.
 

@@ -1,4 +1,4 @@
-# Omnibus v0033 maintenance record
+# Omnibus v0058 maintenance record
 
 This checkpoint uses the Steam game logic and a single Windows runtime. The recovered retail routines remain build and comparison inputs. Changes to an original calling convention or object layout require fresh comparison and integration checks.
 
@@ -8,15 +8,22 @@ This checkpoint uses the Steam game logic and a single Windows runtime. The reco
 - Hardware and WARP share Direct3D 11. Software rendering disables multisampling and anisotropy. Original art and interface assets remain external.
 - The native DVD decoder is the only movie implementation. Original movie data stays intact. [Playback](steam/render/native/README.md) describes buffering and error handling.
 - Windows MIDI and optional recorded music share score triggers. Four 20 ms buffers hold 80 ms of queued stereo PCM. The decoded score stays cached across jumps. A branch starts in the next free block and overlaps the outgoing phrase for 250 ms.
-- Keyboard pitch follows the active player profile. Wheel motion adds a per-tick displacement and preserves the keyboard rate. Settings import and startup compatibility checks leave installer registry values alone.
+- Wheel pitch approaches a target at keyboard speed. A pitch key takes control immediately and clears any outstanding wheel movement. Settings import and startup compatibility checks leave installer registry values alone.
+
+## Input and presentation
+
+- [Modern controls](steam/render/controls.inl) track mouse look and crouch separately from Classic input. Keep right-click and Movement Toggle on the same transition. Check held keys across menu entry and focus changes.
+- [Room pacing](steam/render/pacing.inl) follows the active monitor. Cursor updates and movie playback have independent deadlines. [Window timers](steam/render/window_clock.inl) preserve the remaining interval across overlapping pauses. See the [puzzle inventory](Puzzle-Timing.md) for callback ownership.
+- The movie clock selects subtitle cues. Keep speech and captions separate from panel artwork so clearing text reveals the underlying layer. Check travel narration, nested menus, notebook stills and a backward seek.
+- Check small movements along walls and into corners at several refresh rates. Test both control schemes with the same save.
 
 ## Automated checks
 
 | Area | Coverage |
 |---|---|
-| Recovery | 3,700 verified DVD objects and a contiguous 1,216,450-byte Steam comparison before service integration |
+| Recovery | Reused verified DVD inputs and a contiguous 1,216,450-byte Steam comparison before service integration |
 | Display | 31 rooms, 41 animations, cutout masks, panel placement, hardware and WARP, gamma and held video |
-| Game state | Settings migration, save recovery probes, scene clock, wheel and keyboard input |
+| Game state | Settings migration, save recovery probes, scene and window clocks, collision response, Classic and Modern input |
 | Sound | 29 game cues, narration drain, loop refills and 44.1/48 kHz stereo and surround routing |
 | Music | Eight recordings, 128 marker seeks, block size and capacity, sample-level fades, rapid branching and cached restarts |
 | Video | 616 movies, 398,826 pictures, 15 surround streams, two repaired packs and seven concealed audio frames. Six delayed-read trials cover pause, seek and shutdown. |

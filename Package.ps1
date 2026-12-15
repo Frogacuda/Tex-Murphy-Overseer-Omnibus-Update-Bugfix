@@ -21,6 +21,16 @@ function Test-Contents([string]$Folder) {
     if (Compare-Object $expected $hashes) { throw "Build changed in $Folder" }
 }
 Test-Contents "$build/candidate"
+# Compare the tested files so archived builds can be packaged independently.
+$guide = Get-Content -LiteralPath "$build/candidate/Overseer-Readme.txt" -TotalCount 2
+$notice = Get-Content -LiteralPath "$build/candidate/Changes.txt" -TotalCount 1
+if ($guide[1] -notmatch '^Omnibus Fix (v[0-9]+) for Windows$') {
+    throw 'Missing release version in the player guide.'
+}
+$version = $Matches[1]
+if ($notice -ne "Overseer Omnibus $version decoder notices") {
+    throw "Decoder notices do not match the player guide ($version)."
+}
 & node "$PSScriptRoot/steam/render/audit-runtime.cjs" "$build/candidate/Overseer-Omnibus-Fix.exe"
 if ($LASTEXITCODE) { throw 'Runtime audit failed' }
 $stage = [IO.Directory]::CreateDirectory("$build/package-$([guid]::NewGuid())").FullName
