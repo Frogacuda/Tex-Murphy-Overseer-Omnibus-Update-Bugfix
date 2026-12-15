@@ -94,8 +94,8 @@ void profileTest()
                 require(std::abs(at<float>(scene,0x92c)-(i?6.f:1.f))<.001f,"crouch target");
             }
             look(scene,ms,100,-50);
-            require(std::abs(at<float>(scene,0x960)*ms*.001f+12)<.001f &&
-                    std::abs(at<float>(scene,0x95c)*ms*.001f-6)<.001f,"relative look");
+            require(std::abs(at<float>(scene,0x960)*ms*.001f+8.4f)<.001f &&
+                    std::abs(at<float>(scene,0x95c)*ms*.001f-4.2f)<.001f,"relative look");
         }
         puts("Control schemes, arrow aliases, crouch and relative look passed");
     }

@@ -66,7 +66,7 @@ void look(P scene, unsigned ms, LONG dx, LONG dy)
     if (!ms || (!dx && !dy)) return;
     // Mouse travel is angular displacement. Convert once to the velocity
     // consumed by the retail tick, independent of the current walk preset.
-    constexpr float sensitivity=.12f;
+    constexpr float sensitivity=.084f;
     float seconds=ms*.001f;
     auto &yaw=at<float>(scene,0x960), &pitch=at<float>(scene,0x95c);
     // Ask the room loop to clear these one-tick velocities after integration.
