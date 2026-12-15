@@ -82,6 +82,8 @@ module.exports = function menus(b,raw,opt) {
   update(1024,(a,item)=>[
     ...a.slice(0,4),
     ...a.slice(4,-4).map(c=>{
+      if(c.text.startsWith('Caption toggle '))return clone(c,2903,'Movement Toggle x:345 y:332 w:128')
+      if(c.cid===2090)return item(2090,'x:475 y:332 w:95')
       if(c.text.startsWith('Down '))return clone(c,2902,'Down x:120 y:263 w:100')
       return {...c,text:c.text.replace(/ +/g,' ').replace(' h:20','')}
     }),

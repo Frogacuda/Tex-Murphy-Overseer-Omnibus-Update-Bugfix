@@ -610,7 +610,16 @@ namespace controls
 {
 using Keys = std::array<unsigned char,20>;
 constexpr Keys defaults{'W','S',VK_PRIOR,'X',VK_CONTROL,'Q','E','A','D',
-                         VK_HOME,'R',VK_END,VK_SHIFT,'C',VK_CAPITAL,'Z','P'};
+                         VK_HOME,'R',VK_END,VK_SHIFT,'C',VK_CAPITAL,'Z','P',VK_SPACE};
+constexpr size_t movementToggle = 17;
+// The retail editor reserves a hidden caption row. Use it only in the
+// Modern editor and preserve the underlying caption binding.
+constexpr size_t toggleRow = 13;
+Keys editorKeys(Keys keys)
+{
+    std::swap(keys[toggleRow], keys[movementToggle]);
+    return keys;
+}
 struct Layout
 {
     Keys keys = defaults;
@@ -623,7 +632,13 @@ Layout read(const wchar_t *file)
     result.modern = GetPrivateProfileIntW(L"Controls", L"Modern", 0, file) != 0;
     Keys saved{};
     if (GetPrivateProfileStructW(L"Controls", L"ModernKeys", saved.data(), sizeof saved, file))
+    {
         result.keys = saved;
+        // Older layouts left the spare slot empty. Keep an explicit
+        // assignment of Space to another action intact.
+        if (!saved[movementToggle] && std::find(saved.begin(), saved.end(), VK_SPACE) == saved.end())
+            result.keys[movementToggle] = VK_SPACE;
+    }
     return result;
 }
 bool write(const Layout &layout, const wchar_t *file)
@@ -645,14 +660,21 @@ struct Editor
     {
         draft = current();
         memcpy(classic.data(),owner+0x4c,classic.size());
-        if (draft.modern) memcpy(owner+0x4c,draft.keys.data(),draft.keys.size());
+        if (draft.modern) memcpy(owner+0x4c,editorKeys(draft.keys).data(),draft.keys.size());
     }
     void exchange(P owner)
     {
-        auto &from = draft.modern ? draft.keys : classic;
-        auto &to = draft.modern ? classic : draft.keys;
-        memcpy(from.data(),owner+0x4c,from.size());
-        memcpy(owner+0x4c,to.data(),to.size());
+        if (draft.modern)
+        {
+            memcpy(draft.keys.data(),owner+0x4c,draft.keys.size());
+            draft.keys = editorKeys(draft.keys);
+            memcpy(owner+0x4c,classic.data(),classic.size());
+        }
+        else
+        {
+            memcpy(classic.data(),owner+0x4c,classic.size());
+            memcpy(owner+0x4c,editorKeys(draft.keys).data(),draft.keys.size());
+        }
         draft.modern = !draft.modern;
     }
     void finish(P owner, bool cancel)
@@ -661,6 +683,7 @@ struct Editor
         if (draft.modern)
         {
             memcpy(draft.keys.data(),owner+0x4c,draft.keys.size());
+            draft.keys = editorKeys(draft.keys);
             memcpy(owner+0x4c,classic.data(),classic.size());
         }
         if (current().keys != draft.keys || current().modern != draft.modern)
@@ -683,6 +706,13 @@ void labels(P dialog)
 }
 METHOD KeysInit(P dialog)
 {
+    if (controls::editor.draft.modern)
+        for (int id : {2903, 2090})
+            if (P c = item(dialog, id))
+            {
+                game<void(__thiscall *)(P)>(0x4c1020)(c); // MakeUnhidden
+                game<void(__thiscall *)(P)>(0x4c1081)(c); // Enable
+            }
     game<void(__thiscall *)(P)>(0x45999b)(dialog);
     controls::labels(dialog);
     return 0;
@@ -697,7 +727,7 @@ METHOD KeysCommand(P dialog, void *, P sender, int event)
         if (id==2901 && game<bool(__thiscall *)(P)>(0x459b49)(dialog)) return 0;
 
         if (id==2901) editor.exchange(owner);
-        else memcpy(owner+0x4c,controls::defaults.data(),controls::defaults.size());
+        else memcpy(owner+0x4c,controls::editorKeys(controls::defaults).data(),controls::defaults.size());
         // Reopen this tab so transparent text gets a fresh background.
         at<int>(owner,0x24)=at<int>(owner,0x20);
         game<void(__thiscall *)(P,int)>(0x4c2390)(dialog,0);
@@ -709,7 +739,7 @@ METHOD KeysCommand(P dialog, void *, P sender, int event)
 METHOD KeysHelp(P dialog)
 {
     return menuHelp(dialog,"Click Classic or Modern to switch layouts. Click a binding and press a key. "
-        "Defaults resets this layout. In Modern, right-click toggles mouse look. "
+        "Defaults resets this layout. In Modern, right-click or Movement Toggle switches mouse look. "
         "Arrow keys also move unless reassigned. Crouch toggles standing height.");
 }
 METHOD MenuSession(P owner)

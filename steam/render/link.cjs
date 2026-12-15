@@ -556,6 +556,15 @@ for(const [site,iat,name] of [[0x42a93b,0x5996bc,'PanelIdle'],[0x435c63,0x5996c4
  branch(site+1,address('ResetPump'),0xe8)
  exe.set([0xeb,0xe4,0x90,0x90],p+6) // resume at 00462eb0
 }
+// Keep the 32-entry bounds check and script continuation on either
+// side of the module call. PuzzleModule pops the three arguments.
+{
+ const p=raw(0x4141d4-base)
+ assert.equal(exe.toString('hex',p,p+16),'8b4510508b450c508b45fcff1083c408')
+ exe.set([0xff,0x75,0x10,0xff,0x75,0x0c,0xff,0x75,0xfc],p)
+ branch(0x4141dd,address('PuzzleModule'),0xe8)
+ exe.fill(0x90,p+14,p+16)
+}
 // Pass the puzzle's original deadline and MSG to the idle wait. The
 // game's message filtering, click cancellation and dispatch stay intact.
 {

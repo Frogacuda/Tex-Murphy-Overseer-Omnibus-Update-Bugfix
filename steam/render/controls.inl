@@ -52,15 +52,32 @@ struct Motion
 Motion motion;
 // Retain taps shorter than a simulation step. Ignore auto-repeat.
 }
+METHOD RoomRightDown(P root, void *, int x, int y);
 namespace {
-void controlKey(UINT msg, WPARAM key, LPARAM flags, Display &d)
+bool controlKey(UINT msg, WPARAM key, LPARAM flags, Display &d)
 {
     using namespace controls;
     if (msg==WM_KILLFOCUS)
+    {
         motion.pending=motion.anchored=false;
-    else if (!(flags & (1L<<30)) && d.roomInput() && motionEnabled() &&
-             current().modern && key==current().keys[4])
+        return false;
+    }
+    if (!d.roomInput() || !motionEnabled() || !current().modern)
+        return false;
+    bool repeat = (flags & (1L<<30)) != 0;
+    if (key && key==current().keys[movementToggle])
+    {
+        POINT p{};
+        if (!repeat && GetCursorPos(&p) && ScreenToClient(d.window,&p))
+        {
+            p=d.logical(p);
+            RoomRightDown(*game<P *>(0x53e848),nullptr,p.x,p.y);
+        }
+        return true;
+    }
+    if (!repeat && key==current().keys[4])
         motion.pending=true;
+    return false;
 }
 }
 namespace controls {

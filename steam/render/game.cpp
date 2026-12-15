@@ -263,13 +263,15 @@ struct Display
     ULONGLONG last = 0;
     WNDPROC original = nullptr;
     std::vector<Pixel> title;
-    bool examine = false;
+    bool examine = false, puzzle = false;
+    unsigned inputWidth() const { return puzzle ? 640 : w; }
+    unsigned inputHeight() const { return puzzle ? 480 : h; }
     Rect bounds() const
     {
         auto width = gpu.clientW ? gpu.clientW : gpu.width;
         auto height = gpu.clientH ? gpu.clientH : gpu.height;
-        if (!examine)
-            return fit(width, height, w, h);
+        if (!examine || puzzle)
+            return fit(width, height, inputWidth(), inputHeight());
         auto r = fit(width, height, 640, 480);
         float scale = r.h / 480;
         return {r.x - ((w - 640) / 2) * scale, r.y - ((h - 480) / 2) * scale, w * scale, h * scale};
@@ -278,7 +280,7 @@ struct Display
     float wheelDegrees = 0;
     bool roomInput() const
     {
-        return hasScene && roomUI && !inactive && !changingFocus && !menu && !examine &&
+        return hasScene && roomUI && !inactive && !changingFocus && !menu && !examine && !puzzle &&
                title.empty() && !movie.active && held.empty();
     }
     bool wheel(WPARAM wp)
@@ -329,26 +331,26 @@ struct Display
     {
         // WinMan restores a cached screen rectangle on activation, even
         // when a puzzle had called ClipTo directly. Keep the live capture.
-        if (r.left <= 0 && r.top <= 0 && r.right >= LONG(w) - 1 && r.bottom >= LONG(h) - 1)
+        if (r.left <= 0 && r.top <= 0 && r.right >= LONG(inputWidth()) - 1 && r.bottom >= LONG(inputHeight()) - 1)
         {
             if (!changingFocus)
                 cursorClip = {};
             return;
         }
         // FlashBoard uses equal endpoints to hold the pointer still.
-        r.left = std::clamp(r.left, 0L, LONG(w) - 1);
-        r.top = std::clamp(r.top, 0L, LONG(h) - 1);
-        r.right = std::clamp(r.right, r.left + 1, LONG(w));
-        r.bottom = std::clamp(r.bottom, r.top + 1, LONG(h));
+        r.left = std::clamp(r.left, 0L, LONG(inputWidth()) - 1);
+        r.top = std::clamp(r.top, 0L, LONG(inputHeight()) - 1);
+        r.right = std::clamp(r.right, r.left + 1, LONG(inputWidth()));
+        r.bottom = std::clamp(r.bottom, r.top + 1, LONG(inputHeight()));
         cursorClip = r;
     }
     POINT logical(POINT p) const
     {
         auto r = bounds();
-        RECT clip = cursorClip.right ? cursorClip : RECT{0, 0, LONG(w), LONG(h)};
+        RECT clip = cursorClip.right ? cursorClip : RECT{0, 0, LONG(inputWidth()), LONG(inputHeight())};
         // Apply the same limits to queued events and polling.
-        return {std::clamp(LONG((double(p.x) - r.x) * w / r.w), clip.left, clip.right - 1),
-                std::clamp(LONG((double(p.y) - r.y) * h / r.h), clip.top, clip.bottom - 1)};
+        return {std::clamp(LONG((double(p.x) - r.x) * inputWidth() / r.w), clip.left, clip.right - 1),
+                std::clamp(LONG((double(p.y) - r.y) * inputHeight() / r.h), clip.top, clip.bottom - 1)};
     }
     POINT physical(POINT p) const
     {
@@ -361,7 +363,7 @@ struct Display
                 --first;
             return first;
         };
-        return {axis(p.x, cursorClip.left, r.x, r.w, w), axis(p.y, cursorClip.top, r.y, r.h, h)};
+        return {axis(p.x, cursorClip.left, r.x, r.w, inputWidth()), axis(p.y, cursorClip.top, r.y, r.h, inputHeight())};
     }
     std::array<Pixel, 4096> span{}, light{};
     GameplayPacer::Tick lastPaint = 0;
@@ -387,7 +389,7 @@ struct Display
     ULONGLONG nextIdleReset = 0;
     bool watchingMovie(HWND foreground) const
     {
-        return window && window == foreground && !inactive && !changingFocus && !menu && !examine &&
+        return window && window == foreground && !inactive && !changingFocus && !menu && !examine && !puzzle &&
                title.empty() && !still && movie.active && player && player->mode() == 0x20e && !IsIconic(window);
     }
     bool suppressIdleCommand(WPARAM command, HWND foreground) const
@@ -446,9 +448,9 @@ struct Display
     {
         layer.resize(w * h);
 
-        bool film = !examine && title.empty() && !menu && !held.empty();
+        bool film = !puzzle && !examine && title.empty() && !menu && !held.empty();
         bool holes = std::find(layer.begin(), layer.end(), transparent) != layer.end();
-        roomUI = !examine && title.empty() && hasScene && holes && !film && !movie.active && !menu;
+        roomUI = !puzzle && !examine && title.empty() && hasScene && holes && !film && !movie.active && !menu;
         if (!roomUI) wheelDegrees = 0;
         for (unsigned i = 0; i < w * h; ++i)
         {
@@ -467,10 +469,10 @@ struct Display
                 layer[i] = outline ? 0xb0000000u : 0;
             }
         }
-        if (!examine && !film)
+        if (!puzzle && !examine && !film)
             drag.draw(layer.data(), w, h);
         gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
-                    title.empty() ? nullptr : title.data(), examine);
+                    title.empty() ? nullptr : title.data(), examine, puzzle);
     }
     void pump()
     {
@@ -523,7 +525,7 @@ struct Display
 std::unique_ptr<Display> display;
 #include "window_clock.inl"
 // Match the active, busy and paused gates in MotionWindow::Poll.
-void controlKey(UINT, WPARAM, LPARAM, Display &);
+bool controlKey(UINT, WPARAM, LPARAM, Display &);
 bool motionEnabled()
 {
     P root = *game<P *>(0x53e848);
@@ -638,8 +640,8 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             d->present(false);
         return 0;
     }
-    if (msg == WM_KEYDOWN || msg == WM_KILLFOCUS)
-        controlKey(msg,wp,lp,*d);
+    if ((msg == WM_KEYDOWN || msg == WM_KILLFOCUS) && controlKey(msg,wp,lp,*d))
+        return 0;
     if (msg == WM_MOUSEWHEEL && d->roomInput() && motionEnabled() && d->wheel(wp))
         return 0;
     if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL)
@@ -1163,6 +1165,34 @@ extern "C" void __fastcall TitleArt(P dst, void *, int x, int y, P src, int l, i
         std::fill_n(row, d.w, transparent);
     }
     report("title 640 x 480, independent backdrop");
+}
+// Run the module with the dimensions used by its native layout. Keep
+// the backing allocation and row pitch intact. Score, captions and
+// pointer limits then share the same coordinates as the puzzle art.
+extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
+{
+    auto run = at<void(__cdecl *)(int,int)>(entry, 0);
+    auto d = display.get();
+    P manager = *game<P *>(0x53e83c);
+    P canvas = manager ? at<P>(manager, 0x1c) : nullptr;
+    if (!d || !canvas || d->puzzle || d->w < 640 || d->h < 480)
+        return run(first, second);
+    const auto previousClip = d->cursorClip;
+    const int width = at<int>(canvas, 8), height = at<int>(canvas, 12);
+    d->puzzle = true;
+    d->cursorClip = {};
+    at<int>(canvas, 8) = 640;
+    at<int>(canvas, 12) = 480;
+    run(first, second);
+    if (display.get() == d)
+    {
+        at<int>(canvas, 8) = width;
+        at<int>(canvas, 12) = height;
+        d->puzzle = false;
+        d->cursorClip = previousClip;
+        if (previousClip.right) Confine(&d->cursorClip);
+        else Confine(nullptr);
+    }
 }
 METHOD ExamineModal(P dialog)
 {

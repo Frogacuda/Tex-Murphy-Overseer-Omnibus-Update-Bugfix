@@ -341,12 +341,12 @@ static D3D11_BOX visibleOverlay(const Pixel *pixels, unsigned w, unsigned h)
     return box;
 }
 void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, const MovieFit *movie,
-                  const Pixel *picture, bool immediate, const Pixel *title, bool examine)
+                  const Pixel *picture, bool immediate, const Pixel *title, bool examine, bool puzzle)
 {
     // The final gamma pass covers the matte and the artwork together.
     // Dominant borders in EXAM GIF/FLC files and OVERSEER.GIF respectively.
     const float shade = examine ? 16.f : 0.f;
-    bool titleMatte = title && !examine;
+    bool titleMatte = title && !examine && !puzzle;
     float clear[] = {(titleMatte ? 11.f : shade) / 255.f, (titleMatte ? 5.f : shade) / 255.f,
                      (titleMatte ? 7.f : shade) / 255.f, 1};
     const bool adjust = gammaPower != 1.f;
@@ -459,7 +459,7 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
                 {0, movie->full ? 0.f : float(MovieFit::top), 720.f, movie->full ? 480.f : float(MovieFit::lines)},
                 movie->full ? output(4, 3) : output(16, 9), true);
         }
-        if (title && !examine)
+        if (title && !examine && !puzzle)
         {
             if (!titleView)
             {
@@ -470,7 +470,9 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             }
             renderLayer({0, 0, 640, 480}, output(640, 480), false, true);
         }
-        if (examine && w >= 640 && h >= 480)
+        if (puzzle)
+            renderLayer({0, 0, 640, 480}, output(640, 480));
+        else if (examine && w >= 640 && h >= 480)
             renderLayer({float((w - 640) / 2), float((h - 480) / 2), 640, 480}, output(640, 480));
         else if (hasUI)
             renderLayer({0, 0, float(w), float(h)}, canvas);

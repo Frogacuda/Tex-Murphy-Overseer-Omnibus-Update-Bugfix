@@ -60,12 +60,15 @@ void profileTest()
         require(!e.draft.modern, "classic by default");
         e.exchange(owner);
         require(owner[0x4c]=='W', "modern forward");
+        require(owner[0x4c + toggleRow]==VK_SPACE, "Modern movement toggle default");
+        owner[0x4c + toggleRow]='V';
         owner[0x4c]='B';
         e.exchange(owner);
         require(owner[0x4c]=='T', "independent classic key");
         e.exchange(owner);
         e.finish(owner,false);
         auto saved=read(file.c_str());
+        require(saved.keys[movementToggle]=='V' && saved.keys[toggleRow]=='C', "toggle remap preserves caption");
         require(saved.modern && saved.keys[0]=='B' && owner[0x4c]=='T',"save separate layouts");
         e.begin(owner);
         e.exchange(owner);
@@ -707,8 +710,30 @@ try
             if (margin && !animation)
                 require(pixels[width * 300] == 0xffefcdab, "title edge controls");
         }
+        view.examine = false;
+        view.puzzle = true;
+        view.layer.assign(width * 600, 0xff00ff);
+        for (unsigned y = 0; y < 480; ++y)
+            std::fill_n(view.layer.data() + y * width, 640, 0x117733);
+        view.composite();
+        auto puzzle = view.gpu.readback();
+        for (unsigned row : {0u, 300u, 599u})
+        {
+            auto line = puzzle.data() + row * width;
+            require(line[margin] == 0xff337711 && line[width-margin-1] == 0xff337711, "full height puzzle");
+            if (margin)
+                require(line[margin-1] == 0xff000000 && line[width-margin] == 0xff000000, "puzzle matte");
+        }
+        for (POINT cell : {POINT{0,0}, POINT{320,240}, POINT{639,479}})
+        {
+            auto hit = view.logical(view.physical(cell));
+            require(hit.x == cell.x && hit.y == cell.y, "puzzle cursor round trip");
+        }
+        view.setCursorClip({15,15,625,465});
+        auto edge = view.logical({9000,9000});
+        require(edge.x == 624 && edge.y == 464, "scaled puzzle clip");
     }
-    puts("native canvas, title and item animation fit and matte passed");
+    puts("native canvas, title, puzzle and item animation fit and matte passed");
     {
         // Simulate distinct room frames, idle redraws, movement, clipping and drop.
         DWORD started = PanelClock();
