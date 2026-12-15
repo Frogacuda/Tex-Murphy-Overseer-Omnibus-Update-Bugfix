@@ -507,6 +507,29 @@ erase(0x449016,0x44905c,'fixed examination origin')
 exe.write('89c28b4df0',raw(0x49016),'hex') // EDX = Canvas, ECX = dialog
 branch(0x44901b,address('ExamineLayout'),0xe8)
 branch(0x449020,0x44905c)
+assert.equal(exe.toString('hex',raw(0x46eba),raw(0x46ec0)),'558bec83ec10')
+erase(0x446ebf,0x447041,'script event clock')
+branch(0x446eba,address('ScriptClock'))
+// Keep WinMan's timer slots and cancellation ABI. Deadlines replace the
+// old 54 ms callback and floor(request / 55) countdown.
+erase(0x4ed8d0,0x4eda08,'window tick divider')
+for(const [start,end,name] of [[0x4eda63,0x4edb69,'SetWindowClock'],[0x4edd4d,0x4ede04,'PauseWindowClock']]){
+ assert.equal(exe.toString('hex',raw(start-base),raw(start-base)+3),'558bec')
+ erase(start+5,end,'window timer arithmetic')
+ branch(start,address(name))
+}
+// Circuit uses the same deciseconds in memory and on disk. No conversion
+// on entry/exit, and each later 30-second stage lasts exactly 300 ticks.
+for(const [start,expected] of [[0x475591,'c1e0028d04808d0480b93700000099f7f9'],
+                               [0x474a9b,'8bc88d04808d04418d0480b96400000099f7f9']]){
+ const p=raw(start-base),end=p+expected.length/2
+ assert.equal(exe.toString('hex',p,end),expected)
+ exe.fill(0x90,p,end)
+}
+assert.equal(exe.readUInt16LE(raw(0x47556e-base)),0x376a)
+exe[raw(0x47556f-base)]=100
+assert.equal(u32(raw(0x475ce1-base)),545)
+put(raw(0x475ce1-base),300)
 // Pace the single outer update shared by room and non-room scripts.
 // The last two dispatch sites are private 108 ms and 52 ms animation loops.
 for(const [site,old,name] of [[0x462974,0x42ad8f,'GameplayPump'],

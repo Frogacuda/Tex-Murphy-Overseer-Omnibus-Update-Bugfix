@@ -1,4 +1,14 @@
-# Puzzle timing audit for v0046
+# Puzzle timing
+
+## v0047 timing changes
+
+WinMan uses monotonic millisecond deadlines for all ten timer slots. Windows wakes the dispatcher, and each slot checks its own deadline. Ordinary jitter carries into the next interval. A stall that misses a full period schedules one callback and starts a new period. Focus and manual pauses retain the time left and can overlap. The original callbacks and cancellation paths remain in use.
+
+The briefcase uses the game's 108 ms request. The brain and computer animations use 52 ms. Actual frame delivery depends on message scheduling and rendering load. The circuit countdown uses tenths of a second throughout, including the original save field. It reloads 300 tenths per stage. Reopening the panel no longer converts the saved value to and from 55 ms units.
+
+The script clock consumes complete 100 ms intervals, retains partial intervals across updates and clears expired flags at zero. Loading a scene resets the clock baseline. Background time is excluded. These changes leave the media clocks independent.
+
+## v0046 audit baseline
 
 The Steam special dispatcher at 004141B0 reads 32 five-byte records from 0053A7D0. Four route to a no-op. The other 28 include several variants, a phone and a video interface. Names below use resource stems where a story name is uncertain. Addresses are preferred Steam virtual addresses in hexadecimal. Slots are decimal.
 

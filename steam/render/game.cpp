@@ -502,6 +502,7 @@ struct Display
     }
 };
 std::unique_ptr<Display> display;
+#include "window_clock.inl"
 // Match the active, busy and paused gates in MotionWindow::Poll.
 void controlKey(UINT, WPARAM, LPARAM, Display &);
 bool motionEnabled()
@@ -521,6 +522,16 @@ extern "C" void __cdecl WindowActive()
     if (!d || !d->window)
         return;
     bool active = *game<int *>(0x564efc) != 0;
+    if (d->inactive == active)
+    {
+        window_clock::focus(active);
+        // Keep the script clock on the same timeline as the window timers.
+        // Retain its sub-tick phase while the game is in the background.
+        if (active)
+            at<DWORD>(game<P>(0x567630),0x2002)=GetTickCount();
+        else
+            ScriptClock(game<P>(0x567630));
+    }
     d->inactive = !active;
     if (!active) d->wheelDegrees = 0;
     if (d->busy || d->changingFocus || active == d->focusApplied)
@@ -678,7 +689,10 @@ int readScene(P state, int flags, Read read)
     if (result != 0 || !hasSaveScene(staged))
         return -1;
     if (flags & 2)
+    {
         memcpy(state + 0x100, staged + 0x100, 0x1f00);
+        at<int>(state,0x2006)=1;
+    }
     return 0;
 }
 }

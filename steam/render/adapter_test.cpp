@@ -281,6 +281,58 @@ void sceneClockTest()
     require(a.frame == 2 && d.frame == 2, "resume current key");
     puts("Scene clock tests passed");
 }
+static void testWindowClock()
+{
+    using window_clock::Slot;
+    Slot s{};
+    unsigned char owner[0x200b]{};
+    for (DWORD period : {52u,55u,100u,108u,250u,400u,500u,1000u,3000u})
+        for (DWORD step : {8u,10u,16u,33u})
+        {
+            DWORD start=0xffffffe0u;
+            s.start(owner,1,period,start,true);
+            unsigned calls=0;
+            for (DWORD t=0;t<=60000;t+=step)
+            {
+                if (s.due(start+t)) ++calls;
+                require(calls==t/period && !s.due(start+t),"no early, missed or duplicate timer ticks");
+            }
+        }
+    s.start(owner,0,100,0,true);
+    s.pause(Slot::manual,true,40);
+    s.pause(Slot::inactive,true,60);
+    s.pause(Slot::manual,false,500);
+    require(!s.due(1200),"overlapping pauses");
+    s.pause(Slot::inactive,false,1300);
+    require(!s.due(1359) && s.due(1360),"resume exact remainder");
+    require(s.due(5000) && !s.due(5001) && s.due(5100),"no catch-up burst");
+    s.start(owner,0,100,0,true);
+    unsigned remaining=300;
+    for (DWORD t=0;t<30000;t+=10)
+        if (s.due(t)) --remaining;
+    require(remaining==1 && s.due(30000),"circuit 30-second stage");
+
+    DWORD fraction=0;
+    auto &last=at<DWORD>(owner,0x2002);
+    auto &count=at<int>(owner,0x1c17);
+    auto &a=at<unsigned short>(owner,0x14f);
+    auto &b=at<unsigned short>(owner,0x14f+62);
+    owner[0x18f]=owner[0x18f+31]=1;
+    count=2; a=1; b=5;
+    last=0xffffffc0u;
+    script_clock::advance(owner,35,fraction);
+    require(a==1 && fraction==99,"event clock rollover");
+    script_clock::advance(owner,36,fraction);
+    require(!a && !owner[0x18f] && count==1 && b==4 && !fraction,"expire exactly at zero");
+    script_clock::advance(owner,287,fraction);
+    require(b==2 && fraction==51,"retain partial decisecond");
+    at<int>(owner,0x2006)=1;
+    script_clock::advance(owner,9000,fraction);
+    require(b==2 && !fraction,"reset prior scene time");
+    script_clock::advance(owner,9200,fraction);
+    require(!b && !count && !owner[0x18f+31],"last timer expires");
+    puts("Window timer phase, pause, circuit countdown and script boundaries passed");
+}
 static void testPacing()
 {
     GameplayPacer p;
@@ -710,6 +762,7 @@ try
     at<HFILE>(record.data(), 0) = file;
     at<P>(record.data(), 0xa4) = slots.data();
     _llseek(file, 11, FILE_BEGIN);
+    testWindowClock();
     testPacing();
     testWalkContact();
     testWheelPitch();
