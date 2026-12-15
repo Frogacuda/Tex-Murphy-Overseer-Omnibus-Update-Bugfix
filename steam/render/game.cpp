@@ -250,6 +250,7 @@ struct Display
     std::vector<Pixel> primary, back;
     void publish()
     {
+        if (heldPuzzle) resetBackdrop();
         std::copy(back.begin(), back.end(), primary.begin());
     }
     Map map;
@@ -262,7 +263,8 @@ struct Display
     unsigned flips = 0;
     ULONGLONG last = 0;
     WNDPROC original = nullptr;
-    std::vector<Pixel> title;
+    std::vector<Pixel> backdrop;
+    bool heldPuzzle = false;
     bool examine = false, puzzle = false;
     unsigned inputWidth() const { return puzzle ? 640 : w; }
     unsigned inputHeight() const { return puzzle ? 480 : h; }
@@ -281,7 +283,7 @@ struct Display
     bool roomInput() const
     {
         return hasScene && roomUI && !inactive && !changingFocus && !menu && !examine && !puzzle &&
-               title.empty() && !movie.active && held.empty();
+               backdrop.empty() && !movie.active && held.empty();
     }
     bool wheel(WPARAM wp)
     {
@@ -300,13 +302,31 @@ struct Display
     uintptr_t previousRow = 0;
     void resetBackdrop()
     {
-        title.clear();
+        heldPuzzle = false;
+        backdrop.clear();
         gpu.titleView.Reset();
         gpu.titleImage.Reset();
         still = false;
         menu = false;
         coverRows = 0;
         previousRow = 0;
+    }
+    // Script narration can outlive the modal window. Retain the artwork
+    // at its native size and leave the full-width surface for new overlays.
+    template<class Row> void retainArtwork(Row row, unsigned x, unsigned y, bool fromPuzzle)
+    {
+        resetBackdrop();
+        heldPuzzle = fromPuzzle;
+        menu = !fromPuzzle;
+        backdrop.resize(640 * 480);
+        for (unsigned line = 0; line < h; ++line)
+        {
+            auto pixels = row(line);
+            if (line >= y && line < y + 480)
+                std::transform(pixels + x, pixels + x + 640, backdrop.begin() + (line - y) * 640,
+                               [](Pixel p) { return p == transparent ? 0u : rgba(p, false); });
+            std::fill_n(pixels, w, transparent);
+        }
     }
     // Count actual wide bitmap writes, including solid black texels. An opaque
     // screen owns the matte even while the next paint is still being built.
@@ -390,7 +410,7 @@ struct Display
     bool watchingMovie(HWND foreground) const
     {
         return window && window == foreground && !inactive && !changingFocus && !menu && !examine && !puzzle &&
-               title.empty() && !still && movie.active && player && player->mode() == 0x20e && !IsIconic(window);
+               backdrop.empty() && !still && movie.active && player && player->mode() == 0x20e && !IsIconic(window);
     }
     bool suppressIdleCommand(WPARAM command, HWND foreground) const
     {
@@ -448,9 +468,9 @@ struct Display
     {
         layer.resize(w * h);
 
-        bool film = !puzzle && !examine && title.empty() && !menu && !held.empty();
+        bool film = !puzzle && !examine && backdrop.empty() && !menu && !held.empty();
         bool holes = std::find(layer.begin(), layer.end(), transparent) != layer.end();
-        roomUI = !puzzle && !examine && title.empty() && hasScene && holes && !film && !movie.active && !menu;
+        roomUI = !puzzle && !examine && backdrop.empty() && hasScene && holes && !film && !movie.active && !menu;
         if (!roomUI) wheelDegrees = 0;
         for (unsigned i = 0; i < w * h; ++i)
         {
@@ -472,7 +492,7 @@ struct Display
         if (!puzzle && !examine && !film)
             drag.draw(layer.data(), w, h);
         gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
-                    title.empty() ? nullptr : title.data(), examine, puzzle);
+                    backdrop.empty() ? nullptr : backdrop.data(), examine, puzzle, heldPuzzle);
     }
     void pump()
     {
@@ -1155,15 +1175,7 @@ extern "C" void __fastcall TitleArt(P dst, void *, int x, int y, P src, int l, i
         unsigned(x + 640) > display->w || unsigned(y + 480) > display->h || at<int>(dst, 16) != 32)
         return;
     auto &d = *display;
-    d.title.resize(640 * 480);
-    for (unsigned line = 0; line < d.h; ++line)
-    {
-        auto row = canvasRow(dst, line);
-        if (line >= unsigned(y) && line < unsigned(y + 480))
-            std::transform(row + x, row + x + 640, d.title.begin() + (line - y) * 640,
-                           [](Pixel p) { return rgba(p, false); });
-        std::fill_n(row, d.w, transparent);
-    }
+    d.retainArtwork([&](unsigned line) { return canvasRow(dst, line); }, x, y, false);
     report("title 640 x 480, independent backdrop");
 }
 // Run the module with the dimensions used by its native layout. Keep
@@ -1171,7 +1183,12 @@ extern "C" void __fastcall TitleArt(P dst, void *, int x, int y, P src, int l, i
 // pointer limits then share the same coordinates as the puzzle art.
 extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
 {
-    auto run = at<void(__cdecl *)(int,int)>(entry, 0);
+    using Module = void(__cdecl *)(int,int);
+    auto run = at<Module>(entry, 0);
+    // Four unused table entries point to the same empty routine.
+    // They have no artwork and must leave the current frame alone.
+    if (run == game<Module>(0x41424c))
+        return run(first, second);
     auto d = display.get();
     P manager = *game<P *>(0x53e83c);
     P canvas = manager ? at<P>(manager, 0x1c) : nullptr;
@@ -1179,6 +1196,7 @@ extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
         return run(first, second);
     const auto previousClip = d->cursorClip;
     const int width = at<int>(canvas, 8), height = at<int>(canvas, 12);
+    if (d->heldPuzzle) d->resetBackdrop();
     d->puzzle = true;
     d->cursorClip = {};
     at<int>(canvas, 8) = 640;
@@ -1186,9 +1204,16 @@ extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
     run(first, second);
     if (display.get() == d)
     {
+        // Remove the software cursor before taking the still. Redraw it
+        // on the restored canvas so its save-under follows the new layout.
+        P cursor = at<P>(manager, 0xd4);
+        bool visible = cursor && at<int>(cursor, 0x38) == 0x82 && at<int>(cursor, 0x34) == 1;
+        if (visible) game<void(__thiscall *)(P, int)>(0x4d4373)(cursor, 1);
+        d->retainArtwork([&](unsigned line) { return d->primary.data() + line * d->w; }, 0, 0, true);
         at<int>(canvas, 8) = width;
         at<int>(canvas, 12) = height;
         d->puzzle = false;
+        if (visible) game<void(__fastcall *)(P)>(0x4d39c1)(cursor);
         d->cursorClip = previousClip;
         if (previousClip.right) Confine(&d->cursorClip);
         else Confine(nullptr);

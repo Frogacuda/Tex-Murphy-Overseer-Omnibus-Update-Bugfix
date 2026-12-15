@@ -115,8 +115,8 @@ struct Gpu
     void triangles(const Vertex *src, unsigned n, unsigned slot);
     void draw(Rect rect);
     void compose(const Pixel *pixels, unsigned w, unsigned h, bool world, const MovieFit *movie = nullptr,
-                 const Pixel *picture = nullptr, bool immediate = false, const Pixel *title = nullptr,
-                 bool examine = false, bool puzzle = false);
+                 const Pixel *picture = nullptr, bool immediate = false, const Pixel *artwork = nullptr,
+                 bool examine = false, bool puzzle = false, bool heldPuzzle = false);
     std::vector<Pixel> readback();
 };
 } // namespace native

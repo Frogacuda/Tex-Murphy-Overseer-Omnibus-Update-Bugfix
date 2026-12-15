@@ -683,7 +683,7 @@ try
         require(before.x == left && before.y == 75 && after.x == left + 609 && after.y == 524,
                 "brain capture after focus change");
         view.cursorClip = {};
-        view.title.assign(640 * 480, 0xff337711);
+        view.backdrop.assign(640 * 480, 0xff337711);
         for (bool animation : {false, true})
         {
             view.examine = animation;
@@ -732,6 +732,29 @@ try
         view.setCursorClip({15,15,625,465});
         auto edge = view.logical({9000,9000});
         require(edge.x == 624 && edge.y == 464, "scaled puzzle clip");
+
+        // A script may speak after the dialog closes and before the room
+        // redraws. Its captions have full canvas coordinates again.
+        view.puzzle = false;
+        std::fill(view.primary.begin(), view.primary.end(), 0xff00ff);
+        for (unsigned y = 0; y < 480; ++y)
+            std::fill_n(view.primary.data() + y * width, 640, 0x117733);
+        view.retainArtwork([&](unsigned y) { return view.primary.data() + y * width; }, 0, 0, true);
+        view.layer = view.primary;
+        view.composite();
+        require(view.gpu.readback() == puzzle, "puzzle framing stable at script handoff");
+        view.layer = view.primary;
+        view.layer[width * 10 + width / 2] = 0xabcdef;
+        view.composite();
+        auto narration = view.gpu.readback();
+        require(narration[width * 10 + width / 2] == 0xffefcdab, "caption above puzzle");
+        std::fill(view.primary.begin(), view.primary.end(), 0x123456);
+        view.retainArtwork([&](unsigned y) { return view.primary.data() + y * width; }, 0, 0, true);
+        view.layer = view.primary;
+        view.composite();
+        require(view.gpu.readback()[width * 300 + width / 2] == 0xff563412, "new puzzle replaces previous artwork");
+        view.publish();
+        require(!view.heldPuzzle && view.backdrop.empty(), "next frame releases puzzle");
     }
     puts("native canvas, title, puzzle and item animation fit and matte passed");
     {
