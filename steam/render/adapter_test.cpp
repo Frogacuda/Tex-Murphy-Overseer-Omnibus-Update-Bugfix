@@ -997,15 +997,29 @@ try
     require(over[460 * 1600 + 800] == 0xff775533 && over[460 * 1600 + 100] == pixels[460 * 1600 + 100],
             "full prompt over held film");
     require(d.layer[299 * 800 + 20] == 0xb0000000, "text matte");
-    for (unsigned y = 0; y < 480; ++y)
-        d.observeRow(100000 + y * 3200, 640, 3200);
-    require(d.menu, "menu latch");
-    std::fill(d.layer.begin(), d.layer.end(), 0);
-    d.layer[800 * 240 + 400] = 0x112233;
+    d.primary.assign(d.w * d.h, transparent);
+    d.primary[800 * 300 + 400] = 0x335577;
+    auto overlay = d.primary;
+    auto alias = d.primary.data();
+    d.layer = d.primary;
+    d.composite();
+    auto conversation = d.gpu.readback();
+    std::vector<Pixel> savedMenu, nested;
+    require(d.enterFilmMenu(savedMenu) && !d.enterFilmMenu(nested), "nested film menu");
+    d.primary[800 * 240 + 400] = 0x112233;
+    d.layer = d.primary;
     d.composite();
     auto matte = d.gpu.readback();
     require(matte[450 * 1600 + 10] == 0xff000000 && matte[450 * 1600 + 800] == 0xff000000, "black menu matte");
+    d.leaveFilmMenu(savedMenu);
+    require(!d.menu && alias == d.primary.data() && d.primary == overlay, "restore choice overlay in place");
+    d.layer = d.primary;
+    d.composite();
+    require(d.gpu.readback() == conversation, "cancel restores complete conversation");
+    require(d.enterFilmMenu(savedMenu), "reopen menu");
     d.resetBackdrop();
+    d.leaveFilmMenu(savedMenu);
+    require(d.primary != overlay, "scene change discards old conversation");
     require(!MovieOpen(clip.data()), "open before skip");
     MovieClose();
     require(!d.held.empty(), "close before sample");

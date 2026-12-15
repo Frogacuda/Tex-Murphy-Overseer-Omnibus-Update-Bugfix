@@ -298,8 +298,6 @@ struct Display
         return {w, h};
     }
     bool menu = false;
-    unsigned coverRows = 0;
-    uintptr_t previousRow = 0;
     void resetBackdrop()
     {
         heldPuzzle = false;
@@ -308,8 +306,6 @@ struct Display
         gpu.titleImage.Reset();
         still = false;
         menu = false;
-        coverRows = 0;
-        previousRow = 0;
     }
     // Script narration can outlive the modal window. Retain the artwork
     // at its native size and leave the full-width surface for new overlays.
@@ -328,18 +324,25 @@ struct Display
             std::fill_n(pixels, w, transparent);
         }
     }
-    // Count actual wide bitmap writes, including solid black texels. An opaque
-    // screen owns the matte even while the next paint is still being built.
-    void observeRow(uintptr_t address, unsigned count, unsigned pitch)
+    // WinMan keeps row pointers into primary. Isolate the dialog pixels
+    // in place and leave the decoder and its last picture untouched.
+    bool enterFilmMenu(std::vector<Pixel> &saved)
     {
-        if (count < h || count > w || !pitch)
+        if (menu || puzzle || examine || !backdrop.empty() || primary.empty() ||
+            (!movie.active && held.empty()))
+            return false;
+        saved = primary;
+        menu = true;
+        std::fill(primary.begin(), primary.end(), transparent);
+        return true;
+    }
+    void leaveFilmMenu(const std::vector<Pixel> &saved)
+    {
+        // A new scene or movie owns its own surface after resetBackdrop.
+        if (!menu || !backdrop.empty() || saved.size() != primary.size())
             return;
-        if (address == previousRow)
-            return;
-        coverRows = (previousRow + pitch == address || address + pitch == previousRow) ? coverRows + 1 : 1;
-        previousRow = address;
-        if (coverRows >= h / 2)
-            menu = true;
+        std::copy(saved.begin(), saved.end(), primary.begin());
+        menu = false;
     }
     // Snap to a physical pixel inside the requested logical cell. Rounding
     // the cell edge down made a collision warp feed back as another move.
@@ -899,17 +902,7 @@ extern "C" Pixel **__fastcall Scan(P canvas, void *, Pixel **out, Pixel *src, Pi
     if (!display || !canvas || !dst || !count || count > 4096 || (unsigned(at<int>(canvas, 16)) + 1) / 8 != 4)
         return nativeScan(canvas, out, src, dst, count);
     auto &d = *display;
-    if (src != dst && count >= d.h && d.video && (!d.held.empty() || d.movie.active))
-    {
-        auto p = reinterpret_cast<uintptr_t>(dst);
-        unsigned pitch = at<unsigned>(canvas, 0x14);
-        for (unsigned off : {0x1a9eu, 0x1aa2u})
-        {
-            auto base = at<uintptr_t>(d.video, off);
-            if (base && p >= base && p - base < d.h * pitch)
-                d.observeRow(p, count, pitch);
-        }
-    }
+
     auto mode = (at<unsigned short>(canvas, 0x5e) >> 4) & 15;
     // Parameterized canvas operations selected by 004A3D76.
     if ((mode != 5 && mode != 7 && mode != 10 && mode != 13 && mode != 14) ||
@@ -1218,6 +1211,38 @@ extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
         if (previousClip.right) Confine(&d->cursorClip);
         else Confine(nullptr);
     }
+}
+// Only full menu pages take over a conversation. Choice boxes, subtitles
+// and the pull-down panel remain overlays on the held picture.
+METHOD FilmMenuModal(P dialog)
+{
+    auto d = display.get();
+    auto run = game<int(__thiscall *)(P)>(0x4c33d8);
+    if (!d || d->menu || (!d->movie.active && d->held.empty()))
+        return run(dialog);
+
+    P manager = *game<P *>(0x53e83c);
+    P cursor = manager ? at<P>(manager, 0xd4) : nullptr;
+    auto hide = [&] {
+        if (!cursor || at<int>(cursor, 0x38) != 0x82 || at<int>(cursor, 0x34) != 1)
+            return false;
+        game<void(__thiscall *)(P, int)>(0x4d4373)(cursor, 1);
+        return true;
+    };
+    auto show = [&] { game<void(__fastcall *)(P)>(0x4d39c1)(cursor); };
+    std::vector<Pixel> saved;
+    bool visible = hide();
+    bool isolated = d->enterFilmMenu(saved);
+    if (visible) show();
+    int result = run(dialog);
+    if (isolated && display.get() == d)
+    {
+        visible = hide();
+        d->leaveFilmMenu(saved);
+        if (visible) show();
+        d->paintUI(true);
+    }
+    return result;
 }
 METHOD ExamineModal(P dialog)
 {

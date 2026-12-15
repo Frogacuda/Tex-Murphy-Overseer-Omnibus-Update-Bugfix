@@ -496,6 +496,14 @@ for(const va of [0x53c844,0x53f6e4,0x540344]){
   }
   assert.equal(hits,37)
 }
+// Load, Save, player selection, new player, configuration, hints and help.
+// Hook the lifetime of the page, including nested dialogs and cancellation.
+for(const site of [0x46d440,0x448115,0x47b8e6,0x42f316,0x444877,0x40d9f4,0x421412]){
+  const p=raw(site-base)
+  assert.equal(exe[p],0xe8)
+  assert.equal(site+5+exe.readInt32LE(p+1),0x4c33d8)
+  branch(site,address('FilmMenuModal'),0xe8)
+}
 for(const [site,target,name] of [[0x4492d4,0x4c33d8,'ExamineModal'],[0x41ec83,0x4a820e,'TitleArt']]){
  const p=raw(site-base)
  assert.equal(exe[p],0xe8)
