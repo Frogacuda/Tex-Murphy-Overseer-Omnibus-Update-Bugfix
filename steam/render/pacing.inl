@@ -27,6 +27,8 @@ struct GameplayPacer
         configure(mode.dmDisplayFrequency);
         report("Gameplay pacing %.2f Hz",1e9/double(period));
     }
+    // Leave half a refresh for input jitter even on high-refresh displays.
+    Tick paintInterval() const { return std::min<Tick>(7000000, period / 2); }
     Tick remaining(Tick t) const { return next > t ? next-t : 0; }
     void advance(Tick t)
     {

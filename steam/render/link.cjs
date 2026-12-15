@@ -565,6 +565,14 @@ for(const [site,iat,name] of [[0x42a93b,0x5996bc,'PanelIdle'],[0x435c63,0x5996c4
  exe.fill(0x90,p,p+18)
  exe.set([0xff,0x75,0xf0,0x8d,0x45,0xd4,0x50],p)
  branch(start+7,address('PuzzleMessage'),0xe8)
+ // Observe the actual message removed, preserving the original filter
+ // and cancellation logic. Pass the filter mode from the second argument.
+ const read=0x41f3f3,q=raw(read-base)
+ assert.equal(exe.toString('hex',q,q+16),'6a006a006a008d45d450ff1590975900')
+ assert(relocs.delete(0x41f3ff-base))
+ exe.fill(0x90,q,q+16)
+ exe.set([0xff,0x75,0x0c,0x8d,0x45,0xd4,0x50],q)
+ branch(read+7,address('PuzzleRead'),0xe8)
 }
 // Synchronous puzzle instructions poll the voice and update text every 88 ms.
 assert.equal(exe.subarray(raw(0x42c23),raw(0x42c29)).toString('hex'),'ff15c4965900')

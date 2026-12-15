@@ -364,7 +364,25 @@ struct Display
         return {axis(p.x, cursorClip.left, r.x, r.w, w), axis(p.y, cursorClip.top, r.y, r.h, h)};
     }
     std::array<Pixel, 4096> span{}, light{};
-    LARGE_INTEGER lastPaint{};
+    GameplayPacer::Tick lastPaint = 0;
+    bool cursorDirty = false;
+    // Coalesce high-rate input without waiting for the periodic redraw
+    // or blocking the message pump on a second vertical blank.
+    void paintUI(bool moved = false)
+    {
+        if (inactive || changingFocus || !window || inFrame || busy ||
+            (movie.active && !menu && (!player || player->mode() == 0x20e)))
+            return;
+        cursorDirty |= moved;
+        pacer.ensure(window);
+        auto now = GameplayPacer::now();
+        if (now - lastPaint < pacer.paintInterval())
+            return;
+        lastPaint = now;
+        immediate = true;
+        present(false);
+        immediate = false;
+    }
     MovieWake pulse;
     ULONGLONG nextIdleReset = 0;
     bool watchingMovie(HWND foreground) const
@@ -488,6 +506,7 @@ struct Display
             composite();
             if (frame && flips++ < 3)
                 report("world flip %u overlay key %u", flips, roomUI);
+            cursorDirty = false;
             last = GetTickCount64();
         }
         catch (HRESULT hr)
@@ -613,6 +632,8 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         if (d->movie.active && d->player && d->player->mode() == 0x20e)
             d->pump();
+        else if (d->cursorDirty)
+            d->paintUI();
         else if (!d->inFrame && GetTickCount64() - d->last >= 14)
             d->present(false);
         return 0;
@@ -637,7 +658,10 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         d->gpu.disconnect();
         d->gpu = Gpu{};
     }
-    return CallWindowProcA(original, hwnd, msg, wp, lp);
+    auto result = CallWindowProcA(original, hwnd, msg, wp, lp);
+    if (msg == WM_MOUSEMOVE && display.get() == d && !d->roomInput())
+        d->paintUI(true);
+    return result;
 }
 void detach()
 {
@@ -815,6 +839,30 @@ extern "C" void WINAPI PanelIdle(DWORD)
 {
     awaitInput(idleInterval());
 }
+// Mode zero deliberately suppresses all puzzle interaction. Run only
+// WinMan's sprite move, never MouseWindow or the dialog hover handler.
+static void moveLockedCursor(const MSG &msg)
+{
+    auto d = display.get();
+    if (!d || msg.message != WM_MOUSEMOVE || !d->window || msg.hwnd != d->window ||
+        d->inactive || d->changingFocus || d->busy || d->inFrame)
+        return;
+    P manager = *game<P *>(0x53e83c);
+    P cursor = manager ? at<P>(manager, 0xd4) : nullptr;
+    if (!cursor || at<int>(cursor, 0x38) != 0x82 || at<int>(cursor, 0x34) <= 0)
+        return;
+    auto p = d->logical({GET_X_LPARAM(msg.lParam), GET_Y_LPARAM(msg.lParam)});
+    game<void(__thiscall *)(P, int, int)>(0x4d3166)(cursor, p.x, p.y);
+    if (display.get() == d)
+        d->paintUI(true);
+}
+extern "C" BOOL WINAPI PuzzleRead(MSG *message, int mode)
+{
+    BOOL result = GetMessageA(message, nullptr, 0, 0);
+    if (result > 0 && mode == 0)
+        moveLockedCursor(*message);
+    return result;
+}
 extern "C" BOOL WINAPI PuzzleMessage(MSG *message,DWORD deadline)
 {
     LONG left=LONG(deadline-GetTickCount());
@@ -910,20 +958,7 @@ extern "C" void __fastcall Painted(P cursor, P)
     if (display->inFrame || display->busy || !display->window ||
         GetWindowThreadProcessId(display->window, nullptr) != GetCurrentThreadId())
         return;
-    auto &d = *display;
-    // Synchronous animations do not pump window timers. Coalesce small
-    // paints without consuming a whole vblank per button or panel step.
-    LARGE_INTEGER now, hz;
-    QueryPerformanceCounter(&now);
-    QueryPerformanceFrequency(&hz);
-    if (((now.QuadPart - d.lastPaint.QuadPart) * 1000 >= 7 * hz.QuadPart &&
-         (!d.movie.active || d.menu || (d.player && d.player->mode() != 0x20e))))
-    {
-        d.lastPaint = now;
-        d.immediate = true;
-        d.present(false);
-        d.immediate = false;
-    }
+    display->paintUI();
 }
 // Game viewport setup (00469796) feeds both the projection and the
 // original polygon picker. There is no second widescreen mouse transform.
@@ -1755,7 +1790,8 @@ catch (const std::exception &e)
 // voice. Dispatching thread timers here re-enters the unfinished dialog.
 extern "C" DWORD WINAPI InstructionClock()
 {
-    MsgWaitForMultipleObjects(0, nullptr, FALSE, idleInterval(), QS_INPUT | QS_PAINT | QS_SENDMESSAGE);
+    MsgWaitForMultipleObjectsEx(0, nullptr, idleInterval(), QS_INPUT | QS_PAINT | QS_SENDMESSAGE,
+                                MWMO_INPUTAVAILABLE);
     MSG msg{};
     for (int count = 0; count < 64 &&
          PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE | PM_QS_INPUT | PM_QS_PAINT | PM_QS_SENDMESSAGE); ++count)
@@ -1768,9 +1804,14 @@ extern "C" DWORD WINAPI InstructionClock()
         if (display && msg.hwnd == display->window &&
             ((msg.message >= WM_MOUSEFIRST && msg.message <= WM_MOUSELAST) ||
              (msg.message >= WM_KEYDOWN && msg.message <= WM_DEADCHAR)))
+        {
+            moveLockedCursor(msg);
             continue;
+        }
         DispatchMessageA(&msg);
     }
+    if (display && display->cursorDirty)
+        display->paintUI();
     return GetTickCount();
 }
 namespace brain

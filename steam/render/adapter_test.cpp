@@ -341,6 +341,7 @@ static void testPacing()
     for (unsigned hz : {60u,75u,120u,144u,240u})
     {
         p.configure(hz);
+        require(p.paintInterval()>0 && p.paintInterval()*2<=p.period, "UI keeps up with refresh");
         const auto start=GameplayPacer::now();
         require(!p.remaining(start), "first frame is immediate");
         p.advance(start);
