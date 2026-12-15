@@ -1,6 +1,6 @@
 // Deadlines are in monotonic nanoseconds. Count time already spent in the
 // renderer, including vblank. Never accumulate a backlog after a stall.
-struct RoomPacer
+struct GameplayPacer
 {
     using Tick = int64_t;
     Tick period = 0, next = 0;
@@ -25,7 +25,7 @@ struct RoomPacer
         if (window && GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&info))
             EnumDisplaySettingsW(info.szDevice,ENUM_CURRENT_SETTINGS,&mode);
         configure(mode.dmDisplayFrequency);
-        report("Room pacing %.2f Hz",1e9/double(period));
+        report("Gameplay pacing %.2f Hz",1e9/double(period));
     }
     Tick remaining(Tick t) const { return next > t ? next-t : 0; }
     void advance(Tick t)

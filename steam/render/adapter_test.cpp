@@ -283,13 +283,13 @@ void sceneClockTest()
 }
 static void testPacing()
 {
-    RoomPacer p;
+    GameplayPacer p;
     p.configure(0);
     require(p.period==16666667, "missing refresh falls back to 60 Hz");
     for (unsigned hz : {60u,75u,120u,144u,240u})
     {
         p.configure(hz);
-        const auto start=RoomPacer::now();
+        const auto start=GameplayPacer::now();
         require(!p.remaining(start), "first frame is immediate");
         p.advance(start);
         require(p.remaining(start+p.period)==0, "no extra wait after vblank");
@@ -300,11 +300,11 @@ static void testPacing()
         p.advance(late);
         require(p.remaining(late)==p.period, "no catch-up burst after stall");
         p.configure(hz);
-        auto t=RoomPacer::now();
+        auto t=GameplayPacer::now();
         for (unsigned i=0; i<=hz/5; ++i) p.pace(nullptr);
-        auto elapsed=RoomPacer::now()-t;
-        require(elapsed>=190000000, "unblocked room update limit");
-        printf("Room pacing %u Hz, %u intervals in %.2f ms\n",hz,hz/5,elapsed/1e6);
+        auto elapsed=GameplayPacer::now()-t;
+        require(elapsed>=190000000, "unblocked gameplay update limit");
+        printf("Gameplay pacing %u Hz, %u intervals in %.2f ms\n",hz,hz/5,elapsed/1e6);
     }
     MSG message{};
     PeekMessageA(&message,nullptr,0,0,PM_NOREMOVE);

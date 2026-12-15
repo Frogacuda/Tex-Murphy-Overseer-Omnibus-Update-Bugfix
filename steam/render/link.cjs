@@ -255,13 +255,13 @@ redirect(0x4f7618,0x4f76d7,'room overlay surface lock')
 redirect(0x460037,0x4600d0,'retrace calibration')
 // Keep panel positions, callbacks and 10 ms deadlines. Replace both
 // GetTickCount polling loops with a single wait for their existing deadline.
-for(const site of [0x404bef,0x40572f]){
+for(const site of [0x404bef,0x40572f,0x477947,0x47ea04,0x4cb22e]){
  assert.equal(u32(raw(site-base)+2),0x5996c4)
  erase(site,site+6,'panel clock')
  branch(site,address('PanelClock'),0xe8)
  exe[raw(site-base+5)]=0x90
 }
-for(const [site,end,offset] of [[0x405058,0x40506c,0xcc],[0x405751,0x405766,0xa4]]){
+for(const [site,end,offset] of [[0x405058,0x40506c,0xcc],[0x405751,0x405766,0xa4],[0x47eee9,0x47eefd,0xbc]]){
  assert.equal(u32(raw(site-base)+2),0x5996c4)
  erase(site,end,'panel polling')
  const p=raw(site-base)
@@ -269,6 +269,16 @@ for(const [site,end,offset] of [[0x405058,0x40506c,0xcc],[0x405751,0x405766,0xa4
  exe.set([0xff,0x75,offset],p) // push deadline from the original stack frame
  branch(site+3,address('PanelWait'),0xe8)
  if(site===0x405751)exe.set([0x89,0x45,0xb8],p+8) // next step starts at wake time
+}
+// SlideWindow counts from the previous wake. PressFrames uses a strict
+// greater-than comparison, so the first permitted tick is deadline + 1.
+for(const [site,end,offset,add] of [[0x477b43,0x477b60,0xd0,10],[0x4cb246,0x4cb25a,0xf0,1]]){
+ const p=raw(site-base)
+ assert.equal(u32(p+2),0x5996c4)
+ erase(site,end,'animation polling')
+ exe.fill(0x90,p,p+end-site)
+ exe.set([0x8b,0x45,offset,0x83,0xc0,add,0x50],p)
+ branch(site+7,address('PanelWait'),0xe8)
 }
 // The compositor retains the dragged sprite until the inventory releases
 // it. Remove the old save-under allocation, repaint cycle and retrace delay.
@@ -497,10 +507,11 @@ erase(0x449016,0x44905c,'fixed examination origin')
 exe.write('89c28b4df0',raw(0x49016),'hex') // EDX = Canvas, ECX = dialog
 branch(0x44901b,address('ExamineLayout'),0xe8)
 branch(0x449020,0x44905c)
-// Room update and the two modal message loops. Keep ordinary dispatch
-// calls (including playback and key events) independent of room timing.
-for(const [site,old,name] of [[0x4f706f,0x41d612,'RoomPoll'],[0x4c35d0,0x4c6d7e,'DialogDispatch'],
-                             [0x4c387f,0x4c6d7e,'DialogDispatch']]){
+// Pace the single outer update shared by room and non-room scripts.
+// The last two dispatch sites are private 108 ms and 52 ms animation loops.
+for(const [site,old,name] of [[0x462974,0x42ad8f,'GameplayPump'],
+                             [0x4c35d0,0x4c6d7e,'DialogDispatch'],[0x4c387f,0x4c6d7e,'DialogDispatch'],
+                             [0x439dc4,0x4c6d7e,'DialogDispatch'],[0x4569c0,0x4c6d7e,'DialogDispatch']]){
  const p=raw(site-base)
  assert.equal(exe[p],0xe8)
  assert.equal(site+5+exe.readInt32LE(p+1),old)
@@ -513,6 +524,14 @@ for(const [site,iat,name] of [[0x42a93b,0x5996bc,'PanelIdle'],[0x435c63,0x5996c4
  assert(relocs.delete(site+2-base))
  branch(site,address(name),0xe8)
  exe[p+5]=0x90
+}
+// The reset opcode has already computed elapsed milliseconds in EAX.
+{
+ const site=0x462ec4,p=raw(site-base)
+ assert.equal(exe.toString('hex',p,p+10),'e87c7bfcffe9e2ffffff')
+ exe[p]=0x50
+ branch(site+1,address('ResetPump'),0xe8)
+ exe.set([0xeb,0xe4,0x90,0x90],p+6) // resume at 00462eb0
 }
 // Pass the puzzle's original deadline and MSG to the idle wait. The
 // game's message filtering, click cancellation and dispatch stay intact.

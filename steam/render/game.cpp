@@ -233,7 +233,7 @@ struct DragOverlay
 #include "pacing.inl"
 struct Display
 {
-    RoomPacer pacer;
+    GameplayPacer pacer;
     DragOverlay drag;
     Gpu gpu;
     ~Display()
@@ -764,13 +764,13 @@ extern "C" BOOL WINAPI ProfileWrite(LPCSTR section, LPCSTR key, LPCSTR value, LP
 
 #include "preferences.inl"
 #include "controls.inl"
-// Pace only the room's own update, before it samples keyboard state.
-// Key messages also call Poll directly and must never wait here.
-extern "C" void __fastcall RoomPoll(P root)
+// The outer loop drains messages, resumes pending scripts, then runs the
+// room or the non-room scene. Pace once here even when nothing is drawn.
+// Individual opcodes, input callbacks and movie wakes have no frame wait.
+extern "C" int __cdecl GameplayPump(int limit)
 {
     if (display) display->pacer.pace(display->window);
-
-    game<void(__thiscall *)(P)>(0x41d612)(root);
+    return game<int(__cdecl *)(int)>(0x42ad8f)(limit);
 }
 static DWORD idleInterval()
 {
@@ -781,6 +781,13 @@ static DWORD idleInterval()
 static void awaitInput(DWORD ms)
 {
     if (ms) MsgWaitForMultipleObjectsEx(0,nullptr,ms,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+}
+// The script reset transition allows two seconds for queued messages.
+// Preserve the original filtered pump and wake immediately for input.
+extern "C" void WINAPI ResetPump(DWORD elapsed)
+{
+    if (elapsed < 2000) awaitInput(std::min(idleInterval(),2000UL-elapsed));
+    game<void(__cdecl *)()>(0x42aa45)();
 }
 // Dialog and panel loops drain the queue. Sleep only while it is empty,
 // without delaying timers, movie wakes, paints or player input.
