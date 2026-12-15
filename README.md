@@ -12,7 +12,7 @@ NOTE: While this is designed as a potential replacement for OVERSEER.EXE, both S
 
 [Player guide](distribution/Overseer-Readme.txt) · [Design and maintenance](Design.md) · [Build and package](Building.md) · [Maintenance record](Maintenance.md)
 
-## Omnibus v0033
+## Omnibus v0041
 
 | Area | Original behavior | Windows update |
 |---|---|---|
@@ -24,6 +24,7 @@ NOTE: While this is designed as a potential replacement for OVERSEER.EXE, both S
 | Sound | Positional sound required Intel RSX. | In-process mixing with distance, direction and room ambience. Stereo is the default. Optional 5.1 also preserves native movie surround. |
 | Music | The original driver path could fail during room entry; compatibility mode forced players to seek aftermarket MIDI drivers. | Score markers drive optional cached FLAC recordings or a Windows MIDI output. Missing MIDI devices leave the rest of the game playable. |
 | Animation | Accumulated timestamp errors could move objects back to the first key mid-cycle. | A monotonic clock samples the original keyframes directly and preserves time across loop boundaries, including Alcatraz patrols. |
+| Bugs | Innumerable original bugs have been fixed, some organically through replaced systems, and some requiring additional effort. This includes the animation bugs that made completing the Alcatraz section difficult, collision bugs, cursor logic bugs, the Gideon puzzle crash, and more |
 
 ## Scope
 
