@@ -80,8 +80,10 @@ void profileTest()
         {
             alignas(float) unsigned char scene[0x980]{};
             Motion m;
-            at<float>(scene,0x92c)=at<float>(scene,0x944)=6;
-            at<float>(scene,0x93c)=8;
+            const float floorY=ms==8 ? -10.f : ms==33 ? 12.f : 0.f;
+            at<float>(scene,0x940)=floorY;
+            at<float>(scene,0x92c)=at<float>(scene,0x944)=floorY+6;
+            at<float>(scene,0x93c)=floorY+8;
             at<float>(scene,0x978)=10;
             for(int i=0;i<2;++i)
             {
@@ -91,7 +93,7 @@ void profileTest()
                     at<float>(scene,0x92c)+=at<float>(scene,0x964)*ms*.001f;
                     at<float>(scene,0x964)=0;
                 }
-                require(std::abs(at<float>(scene,0x92c)-(i?6.f:1.f))<.001f,"crouch target");
+                require(std::abs(at<float>(scene,0x92c)-(floorY+(i?6.f:1.8f)))<.001f,"crouch target");
             }
             look(scene,ms,100,-50);
             require(std::abs(at<float>(scene,0x960)*ms*.001f+8.4f)<.001f &&

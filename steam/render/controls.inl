@@ -22,19 +22,24 @@ struct Motion
     }
     void height(P scene, unsigned ms, bool crouch, bool manual)
     {
-        if (manual)
-            moving=false;
-        else if (crouch && !pressed)
+        bool toggle=crouch && !pressed;
+        pressed=crouch;
+        if (manual) moving=false;
+        if (manual || (!toggle && !moving)) return;
+
+        // Measure eye height from the local floor, preserving room clearance.
+        const float floorY=at<float>(scene,0x940), ceiling=at<float>(scene,0x93c);
+        const float low=floorY+1.f;
+        if (ceiling<low) { moving=false; return; }
+        const float standing=std::clamp(at<float>(scene,0x944),low,ceiling);
+        const float crouched=std::max(low,floorY+.30f*(standing-floorY));
+        if (toggle)
         {
-            lowering = moving ? !lowering : at<float>(scene,0x92c) >
-                (at<float>(scene,0x940)+1.f+at<float>(scene,0x944))*.5f;
+            lowering=moving ? !lowering : at<float>(scene,0x92c)>(crouched+standing)*.5f;
             moving=true;
         }
-        pressed=crouch;
-        if (!moving || !ms) return;
-        float low=at<float>(scene,0x940)+1.f, high=at<float>(scene,0x93c);
-        if (high<low) { moving=false; return; }
-        float target=lowering ? low : std::clamp(at<float>(scene,0x944),low,high);
+        if (!ms) return;
+        const float target=lowering ? crouched : standing;
         float distance=target-at<float>(scene,0x92c);
         float speed=std::abs(at<float>(scene,0x978));
         at<int>(scene,0x94c)=0;
