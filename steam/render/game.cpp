@@ -255,6 +255,7 @@ struct Display
     std::vector<Pixel> layer;
     Rect camera{};
     bool inFrame = false, hasScene = false, busy = false;
+    RECT cursorClip{}; // Active game-space bounds, independent of OS focus.
     bool inactive = false, focusApplied = true, changingFocus = false;
     unsigned flips = 0;
     ULONGLONG last = 0;
@@ -316,16 +317,49 @@ struct Display
         if (coverRows >= h / 2)
             menu = true;
     }
+    // Snap to a physical pixel inside the requested logical cell. Rounding
+    // the cell edge down made a collision warp feed back as another move.
+    static LONG cellEdge(LONG cell, float origin, float span, unsigned count)
+    {
+        return LONG(std::ceil(double(origin) + double(cell) * span / count));
+    }
+    void setCursorClip(RECT r)
+    {
+        // WinMan restores a cached screen rectangle on activation, even
+        // when a puzzle had called ClipTo directly. Keep the live capture.
+        if (r.left <= 0 && r.top <= 0 && r.right >= LONG(w) - 1 && r.bottom >= LONG(h) - 1)
+        {
+            if (!changingFocus)
+                cursorClip = {};
+            return;
+        }
+        // FlashBoard uses equal endpoints to hold the pointer still.
+        r.left = std::clamp(r.left, 0L, LONG(w) - 1);
+        r.top = std::clamp(r.top, 0L, LONG(h) - 1);
+        r.right = std::clamp(r.right, r.left + 1, LONG(w));
+        r.bottom = std::clamp(r.bottom, r.top + 1, LONG(h));
+        cursorClip = r;
+    }
     POINT logical(POINT p) const
     {
         auto r = bounds();
-        return {LONG(std::clamp((p.x - r.x) * w / r.w, 0.f, float(w - 1))),
-                LONG(std::clamp((p.y - r.y) * h / r.h, 0.f, float(h - 1)))};
+        RECT clip = cursorClip.right ? cursorClip : RECT{0, 0, LONG(w), LONG(h)};
+        // Apply the same limits to queued events and polling.
+        return {std::clamp(LONG((double(p.x) - r.x) * w / r.w), clip.left, clip.right - 1),
+                std::clamp(LONG((double(p.y) - r.y) * h / r.h), clip.top, clip.bottom - 1)};
     }
     POINT physical(POINT p) const
     {
         auto r = bounds();
-        return {LONG(std::lround(r.x + p.x * r.w / w)), LONG(std::lround(r.y + p.y * r.h / h))};
+        // If a downscaled first cell contains no pixel, use its outer
+        // neighbour. The logical clamp maps that pixel back to the edge.
+        auto axis = [](LONG value, LONG lower, float origin, float span, unsigned count) {
+            LONG first = cellEdge(value, origin, span, count);
+            if (value == lower && first == cellEdge(value + 1, origin, span, count))
+                --first;
+            return first;
+        };
+        return {axis(p.x, cursorClip.left, r.x, r.w, w), axis(p.y, cursorClip.top, r.y, r.h, h)};
     }
     std::array<Pixel, 4096> span{}, light{};
     LARGE_INTEGER lastPaint{};
@@ -474,6 +508,7 @@ bool motionEnabled()
            !*game<unsigned char *>(0x567735);
 }
 
+extern "C" BOOL WINAPI Confine(const RECT *);
 extern "C" void __cdecl MIDIWindowActive(int active);
 // WM_ACTIVATEAPP can arrive inside Present or a display-mode change. The
 // window manager owns pointer capture, but DXGI owns the presentation surface.
@@ -511,6 +546,13 @@ extern "C" void __cdecl WindowActive()
     }
     if (display.get() == d)
     {
+        if (d->cursorClip.right)
+        {
+            if (!active)
+                ClipCursor(nullptr);
+            else if (GetForegroundWindow() == d->window)
+                Confine(&d->cursorClip);
+        }
         d->changingFocus = false;
         d->last = 0;
     }
@@ -526,6 +568,19 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         report("window message %x active %d focus %d foreground %d", msg,
                msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE ? int(LOWORD(wp)) : -1, GetFocus() == hwnd,
                GetForegroundWindow() == hwnd);
+    // Exclusive mode can change the client extent after DXGI activation.
+    // Keep rendering and input on the same current (non-minimized) size.
+    if (msg == WM_SIZE || msg == WM_SETFOCUS || msg == WM_MOVE || msg == WM_DISPLAYCHANGE)
+    {
+        RECT client{};
+        if (!IsIconic(hwnd) && GetClientRect(hwnd, &client) && client.right > 0 && client.bottom > 0)
+        {
+            d->gpu.clientW = client.right;
+            d->gpu.clientH = client.bottom;
+            if (d->cursorClip.right && GetForegroundWindow() == hwnd && GetFocus() == hwnd)
+                Confine(&d->cursorClip);
+        }
+    }
     if (msg == WM_SYSCOMMAND && d->suppressIdleCommand(wp, GetForegroundWindow()))
         return 0;
     if (movieWake && msg == movieWake)
@@ -835,41 +890,45 @@ extern "C" void __fastcall CaptionMove(P button, void *, int x, int y, int width
     game<void(__thiscall *)(P, int, int, int, int)>(0x49b8be)(button, x, y, width, height);
 }
 template<class Tick>
-void pitchStep(P scene, unsigned ms, float degrees, Tick tick)
+void pitchStep(P scene, unsigned ms, float &remaining, Tick tick)
 {
-    if (!ms || !degrees)
+    if (!ms || !remaining)
     {
         tick(scene, ms);
         return;
     }
-    // Home/End supply angular velocity. Add a one-tick displacement
-    // through the same integration path, preserving any held key.
     auto &rate = at<float>(scene, 0x95c);
     auto &centering = at<int>(scene, 0x948);
-    const float previous = centering ? 0.f : rate;
+    // Direct pitch input takes over without stacking velocities or
+    // leaving a delayed wheel movement when the key is released.
+    if (rate && !centering)
+    {
+        remaining = 0;
+        tick(scene, ms);
+        return;
+    }
+    // Use the same degrees per second as unmodified keyboard pitch.
+    // Discard excess travel at either stop so reversal responds at once.
+    const float speed = std::abs(at<float>(scene, 0x970));
+    const float pitch = at<float>(scene, 0x938);
+    remaining = std::clamp(remaining, -90.f - pitch, 90.f - pitch);
+    const float seconds = ms / 1000.f;
+    const float step = std::clamp(remaining, -speed * seconds, speed * seconds);
+    remaining -= step;
     centering = 0;
-    float seconds = ms / 1000.f;
-    float pitch = at<float>(scene, 0x938);
-    float step = std::clamp(pitch + previous * seconds + degrees, -90.f, 90.f) - pitch;
     rate = step / seconds;
     tick(scene, ms);
-    rate = previous;
+    rate = 0;
 }
 extern "C" void __fastcall WheelTick(P scene, void *, unsigned ms)
 {
+    auto tick = game<void(__thiscall *)(P, unsigned)>(0x4f8614);
     auto d = display.get();
-    float degrees = 0;
-    if (d && d->wheelDegrees)
-    {
-        if (!d->roomInput() || !motionEnabled())
-            d->wheelDegrees = 0;
-        else if (ms)
-        {
-            degrees = d->wheelDegrees;
-            d->wheelDegrees = 0;
-        }
-    }
-    pitchStep(scene, ms, degrees, game<void(__thiscall *)(P, unsigned)>(0x4f8614));
+    if (!d || !d->wheelDegrees)
+        return tick(scene, ms);
+    if (!d->roomInput() || !motionEnabled())
+        d->wheelDegrees = 0;
+    pitchStep(scene, ms, d->wheelDegrees, tick);
 }
 extern "C" void __fastcall LookCenter(P cursor, void *, int x, int y)
 {
@@ -1197,27 +1256,50 @@ extern "C" BOOL WINAPI SetPoint(int x, int y)
     POINT p{x, y};
     if (display && display->window)
     {
+        if (display->cursorClip.right && (display->inactive || GetForegroundWindow() != display->window))
+            return FALSE;
         p = display->physical(p);
+        RECT client{};
+        if (!GetClientRect(display->window, &client) || !client.right || !client.bottom)
+            return FALSE;
+        p.x = std::clamp(p.x, 0L, client.right - 1);
+        p.y = std::clamp(p.y, 0L, client.bottom - 1);
         ClientToScreen(display->window, &p);
     }
     return SetCursorPos(p.x, p.y);
 }
 extern "C" BOOL WINAPI Confine(const RECT *r)
 {
-    if (!display || !r || !display->window)
+    if (!display || !display->window || !display->w || !display->h)
         return ClipCursor(r);
-    if (r->left <= 0 && r->top <= 0 && r->right >= int(display->w) - 1 && r->bottom >= int(display->h) - 1)
+    auto &d = *display;
+    // Null temporarily releases Windows capture during task switching.
+    if (!r)
+        return ClipCursor(nullptr);
+    d.setCursorClip(*r);
+    if (r != &d.cursorClip && !d.changingFocus)
+        report("Cursor limits %ld %ld %ld %ld client %u x %u", r->left, r->top, r->right, r->bottom,
+               d.gpu.clientW, d.gpu.clientH);
+    if (d.inactive || GetForegroundWindow() != d.window)
+        return TRUE;
+    RECT rect{};
+    if (!GetClientRect(d.window, &rect) || !rect.right || !rect.bottom)
+        return FALSE;
+    if (d.cursorClip.right)
     {
-        RECT rect{};
-        GetClientRect(display->window, &rect);
-        MapWindowPoints(display->window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
-        return ClipCursor(&rect);
+        auto c = d.cursorClip;
+        auto a = d.physical({c.left, c.top}), b = d.physical({c.right, c.bottom});
+        auto last = d.physical({c.right - 1, c.bottom - 1});
+        b.x = std::max(b.x, last.x + 1);
+        b.y = std::max(b.y, last.y + 1);
+        // A downscaled window can collapse a one-cell lock to zero pixels.
+        rect.left = std::clamp(a.x, 0L, rect.right - 1);
+        rect.top = std::clamp(a.y, 0L, rect.bottom - 1);
+        rect.right = std::clamp(b.x, rect.left + 1, rect.right);
+        rect.bottom = std::clamp(b.y, rect.top + 1, rect.bottom);
     }
-    auto a = display->physical({r->left, r->top}), b = display->physical({r->right, r->bottom});
-    ClientToScreen(display->window, &a);
-    ClientToScreen(display->window, &b);
-    RECT clip{a.x, a.y, b.x, b.y};
-    return ClipCursor(&clip);
+    MapWindowPoints(d.window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
+    return ClipCursor(&rect);
 }
 
 // Project a wider frustum before the game's BSP clip and projection passes.
@@ -1541,4 +1623,105 @@ catch (const std::exception &e)
 }
 #include "archives.inl"
 #include "runtime.inl"
+// The puzzle is a 640x480 dialog. The original cursor rectangle uses
+// exclusive right/bottom edges, inset by 15 logical pixels.
+// Only service input, sent focus changes and paints during the synchronous
+// voice. Dispatching thread timers here re-enters the unfinished dialog.
+extern "C" DWORD WINAPI InstructionClock()
+{
+    MsgWaitForMultipleObjects(0, nullptr, FALSE, 8, QS_INPUT | QS_PAINT | QS_SENDMESSAGE);
+    MSG msg{};
+    for (int count = 0; count < 64 &&
+         PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE | PM_QS_INPUT | PM_QS_PAINT | PM_QS_SENDMESSAGE); ++count)
+    {
+        if (msg.message == WM_QUIT)
+        {
+            PostQuitMessage(int(msg.wParam));
+            break;
+        }
+        if (display && msg.hwnd == display->window &&
+            ((msg.message >= WM_MOUSEFIRST && msg.message <= WM_MOUSELAST) ||
+             (msg.message >= WM_KEYDOWN && msg.message <= WM_DEADCHAR)))
+            continue;
+        DispatchMessageA(&msg);
+    }
+    return GetTickCount();
+}
+namespace brain
+{
+constexpr int inset = 15, right = 640 - inset, bottom = 480 - inset;
+constexpr bool inside(int x, int y)
+{
+    return x >= inset && x < right && y >= inset && y < bottom;
+}
+
+// The vessel map must see every pixel, including junctions and the goal.
+// Rendering each intermediate pixel can block the message loop for seconds.
+template<class Direction, class Step, class Record, class Draw>
+int travel(int &x, int &y, int tx, int ty, Direction direction, Step step, Record record, Draw draw)
+{
+    tx = std::clamp(tx, inset, right - 1);
+    ty = std::clamp(ty, inset, bottom - 1);
+    const int limit = std::max(std::abs(tx - x), std::abs(ty - y));
+    int moved = 0, blocked = 0;
+    for (int i = 0; i < limit && (x != tx || y != ty); ++i)
+    {
+        int heading = 0, side = 1;
+        direction(tx - x, ty - y, &heading, &side);
+        bool accepted = false;
+        for (int delta : {0, side, -side, 2 * side, -2 * side})
+        {
+            if (!step((heading + delta) & 7))
+                continue;
+            accepted = true;
+            break;
+        }
+        if (!accepted)
+        {
+            // The same five directions would fail for the rest of this move.
+            blocked = limit - i;
+            break;
+        }
+        ++moved;
+        record(x, y);
+        // The legacy draw checks this rectangle and ends the modal dialog.
+        if (x >= 216 && x <= 230 && y >= 176 && y <= 190)
+            break;
+    }
+    if (moved)
+        draw(x, y);
+    return blocked;
+}
+}
+
+extern "C" void __fastcall BrainMove(P dlg, void *, int *x, int *y, int *level, char *cell, int tx, int ty)
+{
+    if (!display || display->inactive || display->changingFocus || GetForegroundWindow() != display->window)
+        return;
+    auto dirs = game<POINT *>(0x53a680);
+    auto direction = game<void(__thiscall *)(P, int, int, int *, int *)>(0x4134ea);
+    auto enter = game<int(__thiscall *)(P, int, int, int *, char *)>(0x413135);
+    auto record = game<void(__thiscall *)(P, int, int)>(0x4106b0);
+    auto paint = game<void(__thiscall *)(P, int, int, int)>(0x4119f6);
+    int startX = *x, startY = *y;
+    int blocked = brain::travel(*x, *y, tx, ty,
+        [&](int dx, int dy, int *heading, int *side) { direction(dlg, dx, dy, heading, side); },
+        [&](int dir) {
+            int nx = *x + dirs[dir].x, ny = *y + dirs[dir].y;
+            if (!brain::inside(nx, ny) || !enter(dlg, nx, ny, level, cell))
+                return false;
+            *x = nx;
+            *y = ny;
+            return true;
+        },
+        [&](int px, int py) { record(dlg, px, py); },
+        [&](int px, int py) {
+            paint(dlg, px, py, 3);
+            at<void(__thiscall *)(P)>(at<P>(dlg, 0), 0xf4)(dlg);
+        });
+    at<unsigned>(dlg, 0xb74) += blocked;
+    if (std::abs(tx - startX) > 50 || std::abs(ty - startY) > 50)
+        report("Brain move %d,%d to %d,%d reached %d,%d level %d", startX, startY, tx, ty, *x, *y, *level);
+}
+
 #include "scene_clock.inl"

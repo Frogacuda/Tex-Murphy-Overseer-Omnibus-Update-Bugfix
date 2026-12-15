@@ -21,6 +21,14 @@ This checkpoint uses the Steam game logic and a single Windows runtime. The reco
 | Music | Eight recordings, 128 marker seeks, block size and capacity, sample-level fades, rapid branching and cached restarts |
 | Video | 616 movies, 398,826 pictures, 15 surround streams, two repaired packs and seven concealed audio frames. Six delayed-read trials cover pause, seek and shutdown. |
 
+## Puzzle pointer mapping
+
+Steam uses one Windows cursor writer, ten reads and three clipping calls. The renderer redirects all fourteen through SetPoint, GetPoint and Confine. Keep message coordinates and polling on the same Display transform. A warp must return to the requested logical cell when the display can represent it. Round the leading edge upward before moving the pointer. At smaller sizes, repeated warps must stabilize on a representable cell.
+
+PathWindow::Drag and AvoidArea::Adjust correct blocked movement. DragPanel::Turn recenters after rotation. KeyDialog and LetterDialog read and reposition the pointer for keyboard navigation. Preserve their gameplay calculations. PlayWindow, FlashBoard, the drag constraint at Steam 0x432D5A and PuzzleDragPanel share temporary confinement. FlashBoard uses equal endpoints to pin the cursor. WinMan restores its cached screen rectangle on activation, so the adapter retains the active dialog bounds until normal release.
+
+Run AdapterTest after changing the transform or focus handling. Compare blocked drags and keyboard navigation at the same selected resolution in borderless and exclusive modes. Check Alt+Tab during capture and access to menus after release.
+
 ## Manual checks
 
 Retest music under software rendering load, physical 5.1 output, long unattended playback, focus changes and full campaign progression. Verify physical sleep and wake separately from screen-saver requests. Storefront upgrade checks are in the [handoff](Big-Finish-Handoff.md).

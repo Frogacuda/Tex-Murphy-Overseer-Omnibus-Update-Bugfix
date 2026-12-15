@@ -255,26 +255,109 @@ static void testWheelPitch()
     auto tick = [](P s, unsigned ms) {
         at<float>(s, 0x938) += at<float>(s, 0x95c) * (ms / 1000.f);
     };
+    auto &scale = at<float>(scene, 0x970);
+    for (float preset : {30.f, 45.f, 90.f})
     for (unsigned ms : {8u, 16u, 33u, 100u})
     {
+        scale = preset;
+        speed = 0;
         pitch = -12;
+        d.wheelDegrees = 0;
+        for (int i = 0; i < 3; ++i)
+            d.wheel(up);
+        pitchStep(scene, 0, d.wheelDegrees, tick);
+        require(pitch == -12 && d.wheelDegrees == 12, "zero-time wheel");
+        for (unsigned i = 1; i <= 60; ++i)
+        {
+            pitchStep(scene, ms, d.wheelDegrees, tick);
+            float expected = -12 + std::min(12.f, preset * ms * i / 1000.f);
+            require(std::abs(pitch - expected) < .001f && !speed, "wheel follows keyboard rate");
+        }
+        require(!d.wheelDegrees, "wheel target reached");
+        pitch = 0;
         speed = 45;
+        d.wheel(down);
         pitchStep(scene, ms, d.wheelDegrees, tick);
-        require(std::abs(pitch - (-8 + 45*ms/1000.f)) < .001f && speed == 45, "wheel plus Home");
+        require(std::abs(pitch - 45 * ms / 1000.f) < .001f && speed == 45 && !d.wheelDegrees,
+                "keyboard takes over");
         pitch = 0;
         center = 1;
-        pitchStep(scene, ms, -4, tick);
-        require(!center && speed == 0 && std::abs(pitch + 4) < .001f, "cancel auto center");
-        pitch = 89;
-        pitchStep(scene, ms, 8, tick);
-        require(std::abs(pitch - 90) < .001f && speed == 0, "pitch limit");
+        d.wheel(down);
+        pitchStep(scene, ms, d.wheelDegrees, tick);
+        require(!center && !speed && std::abs(pitch + std::min(4.f, preset * ms / 1000.f)) < .001f,
+                "cancel auto center");
+        d.wheel(up);
+        pitchStep(scene, ms, d.wheelDegrees, tick);
+        require(std::abs(pitch) < .001f && std::abs(d.wheelDegrees) < .001f, "reverse mid-motion");
+        for (int sign : {-1, 1})
+        {
+            pitch = sign * 89.f;
+            d.wheelDegrees = sign * 16.f;
+            for (int i = 0; i < 6; ++i)
+                pitchStep(scene, ms, d.wheelDegrees, tick);
+            require(std::abs(pitch - sign * 90.f) < .001f && !speed && std::abs(d.wheelDegrees) < .001f,
+                    "pitch limit clears excess travel");
+        }
     }
-    puts("Wheel pitch direction, precision, input gates, timing and keyboard coexistence passed");
+    puts("Wheel pitch speed, target, reversal, limits and keyboard takeover passed");
 }
 int main(int argc, char **argv)
 try
 {
     require(argc == 2, "DATA path");
+    // A focus jump must never move the player into the matte or draw one
+    // frame per pixel. Check the two directions and an intermediate win.
+    for (int target : {-32000, 32000, 400})
+    {
+        int x = target < 0 ? 600 : 20, y = target == 400 ? 180 : 400;
+        int steps = 0, draws = 0;
+        brain::travel(x, y, target, y,
+            [](int dx, int, int *dir, int *side) { *dir = dx < 0 ? 6 : 2; *side = 1; },
+            [&](int dir) { x += dir == 2 ? 1 : -1; return true; },
+            [&](int px, int py) { require(brain::inside(px, py), "brain bounds"); ++steps; },
+            [&](int, int) { ++draws; });
+        require(draws == 1 && steps > 100 && x == (target < 0 ? 15 : target == 400 ? 216 : 624),
+                "brain jump and completion");
+    }
+    {
+        int x = 230, y = 20, attempts = 0;
+        int blocked = brain::travel(x, y, x, 32000,
+            [](int, int, int *dir, int *side) { *dir = 4; *side = -1; },
+            [&](int) { ++attempts; return false; },
+            [](int, int) { require(false, "blocked trail"); },
+            [](int, int) { require(false, "blocked draw"); });
+        require(attempts == 5 && blocked == 444 && y == 20, "brain blocked vessel");
+    }
+
+    // Check each caption transition against the original DVD trailer.
+    std::ifstream reel(std::filesystem::path(argv[1]) / "C41/C41.000", std::ios::binary);
+    auto number = [&]() {
+        int value;
+        require(bool(reel.read(reinterpret_cast<char *>(&value), 4)), "restaurant trailer");
+        return value;
+    };
+    reel.seekg(-12, std::ios::end);
+    int trailer = number();
+    for (int language = 0; language < 3; ++language)
+    {
+        reel.seekg(-trailer + 32 + 16 * language, std::ios::end);
+        int offset = number();
+        require(number() == int(std::size(restaurant)), "restaurant cue count");
+        reel.seekg(-trailer + offset, std::ios::end);
+        int prior = 0;
+        for (auto cue : restaurant)
+        {
+            int bytes = number();
+            int start = number();
+            require(bytes > 20 && prior < start && start <= cue.trackMs, "restaurant cue timestamp");
+            require(restaurantTime(cue.movieMs - 1) == prior && restaurantTime(cue.movieMs) == cue.trackMs,
+                    "restaurant transition");
+            prior = cue.trackMs;
+            reel.seekg(bytes - 8, std::ios::cur);
+        }
+    }
+    require(restaurantTime(300900) == 267747 && restaurantTime(17400) == 16158, "last line and replay");
+
     OSVERSIONINFOA os{};
     os.dwPlatformId = VER_PLATFORM_WIN32_NT;
     os.dwMajorVersion = 10;
@@ -346,6 +429,56 @@ try
                 "activation preserves owner");
         require(CanvasMode(video, nullptr, 8) == S_OK && at<unsigned>(video, 0x1ac6) == 8, "movie transition");
     }
+    // Borderless uses desktop pixels even when the back buffer is smaller.
+    // Check every legal coordinate independently on both axes.
+    for (unsigned width : {800u, 1067u, 1400u})
+    {
+        Display v;
+        v.w = width;
+        v.h = 600;
+        v.gpu.width = 1280;
+        v.gpu.height = 720;
+        for (POINT size : {POINT{640,480}, POINT{1024,768}, POINT{1280,720}, POINT{1366,768},
+                           POINT{1600,900}, POINT{1920,1080}, POINT{2560,1440}, POINT{3440,1440}, POINT{3840,2160}})
+        {
+            v.gpu.clientW = size.x;
+            v.gpu.clientH = size.y;
+            for (RECT clip : {RECT{0,0,LONG(width)-1,599}, RECT{37,51,639,433},
+                              RECT{LONG(width/2)-305,75,LONG(width/2)+305,525}, RECT{303,159,303,159}})
+            {
+                v.setCursorClip(clip);
+                auto saved = v.cursorClip;
+                v.changingFocus = true;
+                v.setCursorClip({0,0,LONG(width)-1,599});
+                v.changingFocus = false;
+                require(EqualRect(&saved, &v.cursorClip), "capture lost on activation");
+                if (clip.left == 303)
+                    require(saved.right == 304 && saved.bottom == 160, "flash lock");
+                if (!clip.left)
+                    require(!saved.right, "release capture");
+                for (int i = 0; i < std::max(size.x, size.y); ++i)
+                {
+                    POINT pixel{i % size.x, i % size.y};
+                    auto p = v.logical(pixel);
+                    auto q = v.logical(v.physical(p));
+                    if (p.x != q.x || p.y != q.y)
+                        printf("width %u client %ldx%ld clip %ld pixel %ld,%ld input %ld,%ld read %ld,%ld\n",
+                               width, size.x, size.y, clip.left, pixel.x, pixel.y, p.x, p.y, q.x, q.y);
+                    require(p.x == q.x && p.y == q.y, "repeated mouse warp drift");
+                }
+                if (v.bounds().w < width || v.bounds().h < 600)
+                    continue;
+                RECT area = saved.right ? saved : RECT{0,0,LONG(width),600};
+                for (int i = 0; i < int(width); ++i)
+                {
+                    POINT p{area.left + i % (area.right-area.left), area.top + i % (area.bottom-area.top)};
+                    auto q = v.logical(v.physical(p));
+                    require(q.x == p.x && q.y == p.y, "puzzle collision warp drift");
+                }
+            }
+        }
+    }
+    puts("Shared cursor warps, focus, release and flash lock passed");
     for (unsigned width : {800u, 1280u, 1400u})
     {
         Display view;
@@ -358,6 +491,12 @@ try
         Pixel *alias = view.primary.data();
         view.publish();
         require(alias == view.primary.data() && *alias == transparent, "stable WinMan storage");
+        LONG left = LONG(width / 2) - 305;
+        view.cursorClip = {left, 75, left + 610, 525};
+        auto before = view.logical({-1000, -1000}), after = view.logical({9000, 9000});
+        require(before.x == left && before.y == 75 && after.x == left + 609 && after.y == 524,
+                "brain capture after focus change");
+        view.cursorClip = {};
         view.title.assign(640 * 480, 0xff337711);
         for (bool animation : {false, true})
         {
@@ -459,7 +598,7 @@ try
     for (int x = 0; x < width; x++)
     {
         auto p = d.physical({x, 300});
-        require(std::abs(d.logical(p).x - x) <= 1 && std::abs(p.x - x * 1600.f / width) <= .51f,
+        require(d.logical(p).x == x && std::abs(p.x - x * 1600.f / width) <= 1.f,
                 "uniform room coordinates");
     }
     require(retention(0x2a2a19, 0xe9e9d8) == 191 && covered(transparent, 0x2a2a19, 191) == 0x402a2a19,

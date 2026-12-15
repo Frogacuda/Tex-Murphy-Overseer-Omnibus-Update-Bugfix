@@ -1,5 +1,54 @@
 // Recovered client fields shared with dialogue, skip and subtitle code.
 // Playback has one clock and one presenter. No device or window negotiation.
+// The restaurant reel's DVD captions use a different timebase from the
+// movie. Map each spoken onset (including deliberate clears) to its original
+// cue so the game keeps its own translations, colours and line wrapping.
+struct DialogueCue { int movieMs, trackMs; };
+constexpr DialogueCue restaurant[] = {
+    {0,1}, {5700,5341}, {6660,6142}, {7600,7077}, {17300,16158}, {20700,19096},
+    {28600,26708}, {31300,28978}, {33700,30714}, {37000,34186}, {49650,45136},
+    {51400,46471}, {52100,47673}, {53400,48742},
+    // French cue 14 starts at 54347, English and German at 52347.
+    // Both fall before the shared next cue at 54484.
+    {57000,54347}, {59800,54484},
+    {66000,60360}, {67500,62897}, {73100,66235}, {77500,70909}, {80300,73714},
+    {89400,81325}, {95800,87068}, {99800,90940}, {102900,93745}, {113600,103359},
+    {116200,105763}, {118000,107232}, {120350,109502}, {123600,112440},
+    {134500,122322}, {137200,124993}, {142000,128732}, {144700,131670},
+    {147200,133940}, {153550,139549}, {156250,141685}, {163550,148229},
+    {165650,150232}, {171400,155307}, {174950,158511}, {179400,162651},
+    {203100,184018}, {209950,190428}, {215600,195369}, {219550,199108},
+    {221900,200977}, {243050,220341}, {244800,221275}, {246350,222744},
+    {250550,227285}, {263400,238903}, {266800,242241}, {270700,245580},
+    {274600,248918}, {286050,259201}, {294750,267080}, {295650,267747}
+};
+constexpr int restaurantTime(int ms)
+{
+    int result = 0;
+    for (const auto &cue : restaurant)
+    {
+        if (ms < cue.movieMs)
+            break;
+        result = cue.trackMs;
+    }
+    return result;
+}
+METHOD MovieCaptions(P sequence, void *, int time)
+{
+    const auto path = reinterpret_cast<const char *>(sequence + 8);
+    const auto len = strnlen(path, 128);
+    if (display && display->player && len >= 7 && len < 128 &&
+        (len == 7 || path[len - 8] == '\\' || path[len - 8] == '/') &&
+        !_stricmp(path + len - 7, "C41.000") && at<int>(sequence, 0x98) == int(std::size(restaurant)))
+    {
+        int ms = int(display->player->now() * 1000 / dvd::wallRate);
+        int mapped = restaurantTime(ms);
+        if (mapped != at<int>(sequence, 0x88))
+            report("Restaurant movie=%d legacy=%d cue=%d", ms, time, mapped);
+        time = mapped;
+    }
+    return game<int(__thiscall *)(P, int)>(0x48e66e)(sequence, time);
+}
 METHOD ClipOpen(P c, void *, int type, char *path, HWND owner, int x, int y, int w, int h, int options, int flags)
 {
     if (!path || strnlen(path, 128) >= 128)

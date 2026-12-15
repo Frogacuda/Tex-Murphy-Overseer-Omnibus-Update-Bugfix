@@ -163,6 +163,25 @@ exe[probe+5]=0x90
 // Add wheel input to the room motion tick without changing key bindings.
 assert.equal(exe.toString('hex',raw(0x4f71b7-base),raw(0x4f71bc-base)),'e858140000')
 branch(0x4f71b7,address('WheelTick'),0xe8)
+// SweepTest::Move rejects steps below 0.0052 world units before the
+// normal slide initialization. WalkControl consumes both vectors even
+// then. Clear the hidden result and the caller's slide in that branch.
+// Both callers pass valid storage, including the second slide pass.
+{
+  const begin = raw(0x510911-base), end = raw(0x510933-base)
+  assert.equal(exe.toString('hex',begin,end),
+    '8b4508c700000000008b4508c74004000000008b4508c7400800000000e900000000')
+  for (const site of [0x4f8c50,0x4f8d20]) {
+    const p = raw(site-base)
+    assert.equal(exe[p],0xe8)
+    assert.equal(site+5+exe.readInt32LE(p+1),0x51086f)
+  }
+  const clear = '8910895004895008' // mov [eax+0/4/8],edx
+  const code = Buffer.from('31d2' + '8b4508' + clear + '8b4524' + clear,'hex')
+  assert(code.length <= end-begin)
+  exe.fill(0x90,begin,end)
+  code.copy(exe,begin) // existing epilogue reloads the result pointer
+}
 // Keep scene track entry points and retire the accumulating float clock.
 erase(0x51384d,0x5138f1,'legacy key retiming')
 erase(0x513d74,0x513d9b,'scene duration')
@@ -434,6 +453,19 @@ erase(0x449016,0x44905c,'fixed examination origin')
 exe.write('89c28b4df0',raw(0x49016),'hex') // EDX = Canvas, ECX = dialog
 branch(0x44901b,address('ExamineLayout'),0xe8)
 branch(0x449020,0x44905c)
+// Synchronous puzzle instructions poll the voice and update text every 88 ms.
+assert.equal(exe.subarray(raw(0x42c23),raw(0x42c29)).toString('hex'),'ff15c4965900')
+assert(relocs.delete(0x442c25-base)) // old absolute GetTickCount import
+branch(0x442c23,address('InstructionClock'),0xe8)
+exe[raw(0x42c28)]=0x90
+// All puzzle clips now use the shared ClipCursor adapter.
+assert.equal(exe[raw(0x13a56)],0xe8)
+assert.equal(0x413a5b+exe.readInt32LE(raw(0x13a57)),0x4132cc)
+branch(0x413a56,address('BrainMove'),0xe8)
+// Only the DVD timer invokes this callback. Leave the initial draw and other players alone.
+assert.equal(exe[raw(0x5cf81)],0xe8)
+assert.equal(0x45cf86+exe.readInt32LE(raw(0x5cf82)),0x48e66e)
+branch(0x45cf81,address('MovieCaptions'),0xe8)
 // Keep the original scan converter and layout callbacks callable. The former
 // Present method is already replaced. Use its dead tail for import thunks.
 for(const [va,target,symbol,expected] of [[0x40c2f0,0x4a92cd,'NotebookStill',1],[0x40c2b0,0x4f2b1f,'SoundLevel',2],[0x40c2c0,0x414e2e,'MusicLevel',2],[0x40c2a0,0x46985b,'LoadOptions',3],[0x503950,0x44462f,'MenuSession',1],[0x503960,0x444153,'MenuFinish',18],[0x40c2e0,0x48d1d0,'SpriteScan',26],[0x5038f0,0x48d1d0,'Scan',61],[0x503900,0x49a940,'Caption',2],[0x503910,0x49b8be,'CaptionMove',8],[0x503920,0x4d2973,'LookCenter',1],[0x503930,0x4a4cfa,'Backdrop',5],[0x503940,0x4a4cfa,'TitleBackdrop',1]]){
