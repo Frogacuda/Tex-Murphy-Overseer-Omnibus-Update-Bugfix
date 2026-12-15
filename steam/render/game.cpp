@@ -230,8 +230,10 @@ struct DragOverlay
         sprite(out, width, height, cx, cy, sheet, frame * w, w, h, key);
     }
 };
+#include "pacing.inl"
 struct Display
 {
+    RoomPacer pacer;
     DragOverlay drag;
     Gpu gpu;
     ~Display()
@@ -569,6 +571,8 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         report("window message %x active %d focus %d foreground %d", msg,
                msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE ? int(LOWORD(wp)) : -1, GetFocus() == hwnd,
                GetForegroundWindow() == hwnd);
+    if (msg == WM_MOVE || msg == WM_DISPLAYCHANGE || msg == WM_SETFOCUS || msg == WM_SIZE)
+        d->pacer = {};
     // Exclusive mode can change the client extent after DXGI activation.
     // Keep rendering and input on the same current (non-minimized) size.
     if (msg == WM_SIZE || msg == WM_SETFOCUS || msg == WM_MOVE || msg == WM_DISPLAYCHANGE)
@@ -760,6 +764,42 @@ extern "C" BOOL WINAPI ProfileWrite(LPCSTR section, LPCSTR key, LPCSTR value, LP
 
 #include "preferences.inl"
 #include "controls.inl"
+// Pace only the room's own update, before it samples keyboard state.
+// Key messages also call Poll directly and must never wait here.
+extern "C" void __fastcall RoomPoll(P root)
+{
+    if (display) display->pacer.pace(display->window);
+
+    game<void(__thiscall *)(P)>(0x41d612)(root);
+}
+static DWORD idleInterval()
+{
+    if (!display) return 16;
+    display->pacer.ensure(display->window);
+    return DWORD((display->pacer.period+999999)/1000000);
+}
+static void awaitInput(DWORD ms)
+{
+    if (ms) MsgWaitForMultipleObjectsEx(0,nullptr,ms,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+}
+// Dialog and panel loops drain the queue. Sleep only while it is empty,
+// without delaying timers, movie wakes, paints or player input.
+extern "C" int __fastcall DialogDispatch(P manager)
+{
+    if (!at<int>(manager,0x98) && !at<int>(manager,0) && !at<int>(manager,0xb0))
+        awaitInput(idleInterval());
+    return game<int(__thiscall *)(P)>(0x4c6d7e)(manager);
+}
+extern "C" void WINAPI PanelIdle(DWORD)
+{
+    awaitInput(idleInterval());
+}
+extern "C" BOOL WINAPI PuzzleMessage(MSG *message,DWORD deadline)
+{
+    LONG left=LONG(deadline-GetTickCount());
+    if (left>=0) awaitInput(std::min(idleInterval(),DWORD(left)+1));
+    return PeekMessageA(message,nullptr,0,0,PM_NOREMOVE);
+}
 // The shipped scan converter receives a hidden result pointer, two spans
 // and ECX's pixel count on the stack. Preserve its original pointer result.
 extern "C" Pixel **__fastcall Scan(P canvas, void *, Pixel **out, Pixel *src, Pixel *dst, unsigned count)
@@ -1694,7 +1734,7 @@ catch (const std::exception &e)
 // voice. Dispatching thread timers here re-enters the unfinished dialog.
 extern "C" DWORD WINAPI InstructionClock()
 {
-    MsgWaitForMultipleObjects(0, nullptr, FALSE, 8, QS_INPUT | QS_PAINT | QS_SENDMESSAGE);
+    MsgWaitForMultipleObjects(0, nullptr, FALSE, idleInterval(), QS_INPUT | QS_PAINT | QS_SENDMESSAGE);
     MSG msg{};
     for (int count = 0; count < 64 &&
          PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE | PM_QS_INPUT | PM_QS_PAINT | PM_QS_SENDMESSAGE); ++count)

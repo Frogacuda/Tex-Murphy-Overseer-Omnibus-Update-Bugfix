@@ -497,6 +497,33 @@ erase(0x449016,0x44905c,'fixed examination origin')
 exe.write('89c28b4df0',raw(0x49016),'hex') // EDX = Canvas, ECX = dialog
 branch(0x44901b,address('ExamineLayout'),0xe8)
 branch(0x449020,0x44905c)
+// Room update and the two modal message loops. Keep ordinary dispatch
+// calls (including playback and key events) independent of room timing.
+for(const [site,old,name] of [[0x4f706f,0x41d612,'RoomPoll'],[0x4c35d0,0x4c6d7e,'DialogDispatch'],
+                             [0x4c387f,0x4c6d7e,'DialogDispatch']]){
+ const p=raw(site-base)
+ assert.equal(exe[p],0xe8)
+ assert.equal(site+5+exe.readInt32LE(p+1),old)
+ branch(site,address(name),0xe8)
+}
+for(const [site,iat,name] of [[0x42a93b,0x5996bc,'PanelIdle'],[0x435c63,0x5996c4,'InstructionClock']]){
+ const p=raw(site-base)
+ assert.equal(exe.readUInt16LE(p),0x15ff)
+ assert.equal(u32(p+2),iat)
+ assert(relocs.delete(site+2-base))
+ branch(site,address(name),0xe8)
+ exe[p+5]=0x90
+}
+// Pass the puzzle's original deadline and MSG to the idle wait. The
+// game's message filtering, click cancellation and dispatch stay intact.
+{
+ const start=0x41f3d9,p=raw(start-base)
+ assert.equal(exe.toString('hex',p,p+18),'6a006a006a006a008d45d450ff1594975900')
+ assert(relocs.delete(0x41f3e7-base))
+ exe.fill(0x90,p,p+18)
+ exe.set([0xff,0x75,0xf0,0x8d,0x45,0xd4,0x50],p)
+ branch(start+7,address('PuzzleMessage'),0xe8)
+}
 // Synchronous puzzle instructions poll the voice and update text every 88 ms.
 assert.equal(exe.subarray(raw(0x42c23),raw(0x42c29)).toString('hex'),'ff15c4965900')
 assert(relocs.delete(0x442c25-base)) // old absolute GetTickCount import

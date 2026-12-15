@@ -281,6 +281,37 @@ void sceneClockTest()
     require(a.frame == 2 && d.frame == 2, "resume current key");
     puts("Scene clock tests passed");
 }
+static void testPacing()
+{
+    RoomPacer p;
+    p.configure(0);
+    require(p.period==16666667, "missing refresh falls back to 60 Hz");
+    for (unsigned hz : {60u,75u,120u,144u,240u})
+    {
+        p.configure(hz);
+        const auto start=RoomPacer::now();
+        require(!p.remaining(start), "first frame is immediate");
+        p.advance(start);
+        require(p.remaining(start+p.period)==0, "no extra wait after vblank");
+        require(p.remaining(start+1000000)==p.period-1000000, "render work counts toward frame");
+        p.advance(start+p.period+100000);
+        require(p.next==start+2*p.period, "small jitter does not drift");
+        auto late=start+3000000000LL;
+        p.advance(late);
+        require(p.remaining(late)==p.period, "no catch-up burst after stall");
+        p.configure(hz);
+        auto t=RoomPacer::now();
+        for (unsigned i=0; i<=hz/5; ++i) p.pace(nullptr);
+        auto elapsed=RoomPacer::now()-t;
+        require(elapsed>=190000000, "unblocked room update limit");
+        printf("Room pacing %u Hz, %u intervals in %.2f ms\n",hz,hz/5,elapsed/1e6);
+    }
+    MSG message{};
+    PeekMessageA(&message,nullptr,0,0,PM_NOREMOVE);
+    PostThreadMessageA(GetCurrentThreadId(),WM_APP+42,0,0);
+    require(PuzzleMessage(&message,GetTickCount()+250), "queued puzzle message");
+    require(PeekMessageA(&message,nullptr,WM_APP+42,WM_APP+42,PM_REMOVE), "preserve puzzle input");
+}
 static void testWalkContact()
 {
     using walking::Vec;
@@ -679,6 +710,7 @@ try
     at<HFILE>(record.data(), 0) = file;
     at<P>(record.data(), 0xa4) = slots.data();
     _llseek(file, 11, FILE_BEGIN);
+    testPacing();
     testWalkContact();
     testWheelPitch();
     display = std::make_unique<Display>();
