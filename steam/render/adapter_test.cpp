@@ -51,6 +51,54 @@ void profileTest()
     std::ofstream(std::filesystem::path(old)) << "[Presentation]\nGamma=113\n[Audio]\nMIDI=Test port\n";
     auto file = settings::prepare(root, root);
     require(!file.empty() && SetEnvironmentVariableW(L"LOCALAPPDATA", tmp) && settings::path() == file, "profile path");
+    {
+        using namespace controls;
+        unsigned char owner[128]{};
+        owner[0x4c]='T';
+        Editor e;
+        e.begin(owner);
+        require(!e.draft.modern, "classic by default");
+        e.exchange(owner);
+        require(owner[0x4c]=='W', "modern forward");
+        owner[0x4c]='B';
+        e.exchange(owner);
+        require(owner[0x4c]=='T', "independent classic key");
+        e.exchange(owner);
+        e.finish(owner,false);
+        auto saved=read(file.c_str());
+        require(saved.modern && saved.keys[0]=='B' && owner[0x4c]=='T',"save separate layouts");
+        e.begin(owner);
+        e.exchange(owner);
+        e.finish(owner,true);
+        require(current().modern && read(file.c_str()).modern,"cancel scheme");
+        current()=Layout{};
+        auto keys=defaults;
+        keys[9]=VK_LEFT;
+        arrows(keys,[](int){return true;});
+        require(keys[0]==VK_UP && keys[1]==VK_DOWN && keys[7]=='A' && keys[8]==VK_RIGHT,"arrow precedence");
+        for(unsigned ms : {8u,16u,33u,100u})
+        {
+            alignas(float) unsigned char scene[0x980]{};
+            Motion m;
+            at<float>(scene,0x92c)=at<float>(scene,0x944)=6;
+            at<float>(scene,0x93c)=8;
+            at<float>(scene,0x978)=10;
+            for(int i=0;i<2;++i)
+            {
+                for(unsigned elapsed=0;elapsed<700;elapsed+=ms)
+                {
+                    m.height(scene,ms,elapsed<400,false);
+                    at<float>(scene,0x92c)+=at<float>(scene,0x964)*ms*.001f;
+                    at<float>(scene,0x964)=0;
+                }
+                require(std::abs(at<float>(scene,0x92c)-(i?6.f:1.f))<.001f,"crouch target");
+            }
+            look(scene,ms,100,-50);
+            require(std::abs(at<float>(scene,0x960)*ms*.001f+12)<.001f &&
+                    std::abs(at<float>(scene,0x95c)*ms*.001f-6)<.001f,"relative look");
+        }
+        puts("Control schemes, arrow aliases, crouch and relative look passed");
+    }
     char name[32]{};
     require(SettingsExist(nullptr, nullptr, 0) != HFILE_ERROR &&
             ProfileNumber("SYSTEM", "MasterVolume", 0, "C:\\Game\\TEX.INI") == 77 &&

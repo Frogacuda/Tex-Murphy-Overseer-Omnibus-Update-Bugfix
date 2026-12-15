@@ -17,6 +17,12 @@ This private source tree builds a side-by-side update named Overseer-Omnibus-Fix
 | Music | The original driver path could fail during room entry. | Score markers drive optional cached FLAC recordings or a Windows MIDI output. Missing MIDI devices leave the rest of the game playable. |
 | Animation | Accumulated timestamp errors could move objects back to the first key mid-cycle. | A monotonic clock samples the original keyframes directly and preserves time across loop boundaries, including Alcatraz patrols. |
 
+## Optional Modern controls
+
+In Config > Keyboard, click the Classic or Modern button to switch layouts. OK applies changes and Cancel discards them. Defaults resets the selected layout. Classic remains the default and keeps each player's original profile keys. The selected scheme and Modern bindings are shared across profiles in Tex.ini.
+
+In Modern, right-click to switch between pointing at objects and looking around with the mouse. W/S move forward and back, A/D strafe, and the arrow keys duplicate these actions unless explicitly assigned elsewhere. Tap Ctrl to crouch or stand. Page Up raises the viewpoint and X restores eye level.
+
 ## Scope
 
 The Windows x86 player ZIP contains one executable, a guide and decoder notices. The manifest is embedded. The Steam installation supplies the game data. The original Steam executable, US DVD ISO and licensed toolchain are required to build from source.

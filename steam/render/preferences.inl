@@ -603,11 +603,121 @@ METHOD AudioHelp(P dialog)
         ? "Mute both silences effects, voices and movies. Select HQ Remastered or a Windows MIDI output for music."
         : "Mute both silences effects, voices and movies. Select a Windows MIDI output for music. If none is available, music stays silent.");
 }
+// Toggle and edit the two layouts in the existing Keyboard dialog.
+// The retail options controller owns a 20-byte draft across tab changes.
+// Keep its profile storage dedicated to Classic, including saves on exit.
+namespace controls
+{
+using Keys = std::array<unsigned char,20>;
+constexpr Keys defaults{'W','S',VK_PRIOR,'X',VK_CONTROL,'Q','E','A','D',
+                         VK_HOME,'R',VK_END,VK_SHIFT,'C',VK_CAPITAL,'Z','P'};
+struct Layout
+{
+    Keys keys = defaults;
+    bool modern = false;
+};
+Layout read(const wchar_t *file)
+{
+    Layout result;
+    if (!file || !*file) return result;
+    result.modern = GetPrivateProfileIntW(L"Controls", L"Modern", 0, file) != 0;
+    Keys saved{};
+    if (GetPrivateProfileStructW(L"Controls", L"ModernKeys", saved.data(), sizeof saved, file))
+        result.keys = saved;
+    return result;
+}
+bool write(const Layout &layout, const wchar_t *file)
+{
+    Keys keys = layout.keys;
+    return file && *file && WritePrivateProfileStructW(L"Controls",L"ModernKeys",keys.data(),sizeof keys,file)
+        && WritePrivateProfileStringW(L"Controls",L"Modern",layout.modern ? L"1" : L"0",file);
+}
+Layout &current()
+{
+    static Layout layout = read(settings::path().c_str());
+    return layout;
+}
+struct Editor
+{
+    Layout draft;
+    Keys classic{};
+    void begin(P owner)
+    {
+        draft = current();
+        memcpy(classic.data(),owner+0x4c,classic.size());
+        if (draft.modern) memcpy(owner+0x4c,draft.keys.data(),draft.keys.size());
+    }
+    void exchange(P owner)
+    {
+        auto &from = draft.modern ? draft.keys : classic;
+        auto &to = draft.modern ? classic : draft.keys;
+        memcpy(from.data(),owner+0x4c,from.size());
+        memcpy(owner+0x4c,to.data(),to.size());
+        draft.modern = !draft.modern;
+    }
+    void finish(P owner, bool cancel)
+    {
+        if (cancel) return;
+        if (draft.modern)
+        {
+            memcpy(draft.keys.data(),owner+0x4c,draft.keys.size());
+            memcpy(owner+0x4c,classic.data(),classic.size());
+        }
+        if (current().keys != draft.keys || current().modern != draft.modern)
+        {
+            current() = draft;
+            if (!write(draft,settings::path().c_str())) report("Unable to save controls");
+        }
+    }
+};
+Editor editor;
+void labels(P dialog)
+{
+    auto label = [&](int id, const char *text) {
+        if (P c = item(dialog,id))
+            at<void(__thiscall *)(P,const char *,int)>(at<P>(c,0),0xc8)(c,text,0);
+    };
+    label(2901, editor.draft.modern ? "Modern" : "Classic");
+    label(2902, editor.draft.modern ? "Crouch" : "Down");
+}
+}
+METHOD KeysInit(P dialog)
+{
+    game<void(__thiscall *)(P)>(0x45999b)(dialog);
+    controls::labels(dialog);
+    return 0;
+}
+METHOD KeysCommand(P dialog, void *, P sender, int event)
+{
+    int id=at<int>(sender,0x24);
+    auto &editor=controls::editor;
+    if (id==2901 || (id==2048 && editor.draft.modern))
+    {
+        P owner=at<P>(dialog,0x101);
+        if (id==2901 && game<bool(__thiscall *)(P)>(0x459b49)(dialog)) return 0;
+
+        if (id==2901) editor.exchange(owner);
+        else memcpy(owner+0x4c,controls::defaults.data(),controls::defaults.size());
+        // Reopen this tab so transparent text gets a fresh background.
+        at<int>(owner,0x24)=at<int>(owner,0x20);
+        game<void(__thiscall *)(P,int)>(0x4c2390)(dialog,0);
+        return 0;
+    }
+    game<void(__thiscall *)(P,P,int)>(0x459d51)(dialog,sender,event);
+    return 0;
+}
+METHOD KeysHelp(P dialog)
+{
+    return menuHelp(dialog,"Click Classic or Modern to switch layouts. Click a binding and press a key. "
+        "Defaults resets this layout. In Modern, right-click toggles mouse look. "
+        "Arrow keys also move unless reassigned. Crouch toggles standing height.");
+}
 METHOD MenuSession(P owner)
 {
     menu.draft = menu.saved;
     menu.midi = outputs::preference();
     refreshMonitors();
+    controls::editor.begin(owner);
     game<void(__thiscall *)(P)>(0x44462f)(owner);
     if (display)
         menu.saved.apply(display->gpu);
@@ -642,6 +752,7 @@ METHOD MenuFinish(P owner, void *, int cancel)
     }
     if (!cancel && at<int>(config(), 0x85))
         at<int>(owner, 0x70) = 0;
+    controls::editor.finish(owner,cancel!=0);
     game<void(__thiscall *)(P, int)>(0x444153)(owner, cancel);
     if (display)
     {

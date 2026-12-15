@@ -160,6 +160,24 @@ assert.equal(exe.subarray(probe,probe+6).toString("hex"),"ff15a8965900")
 relocs.delete(0x45fb11-base)
 branch(0x45fb0f,address("SettingsExist"),0xe8)
 exe[probe+5]=0x90
+// Keep the original handlers callable for Classic and unmodified menu actions.
+for(const [slot, expected, name] of [
+  [0x52c414,0x45999b,'KeysInit'], [0x52c350,0x459d51,'KeysCommand'],
+  [0x52c34c,0x45a9fe,'KeysHelp'], [0x52ad9c,0x41ddbe,'RoomRightDown'],
+  [0x52ada0,0x41df88,'RoomRightUp'], [0x52adb4,0x41e084,'RoomPointer']]){
+  assert.equal(u32(raw(slot-base)),expected)
+  assert(relocs.has(slot-base))
+  put(raw(slot-base),address(name))
+}
+// Leave the profile reader and writer on Classic. Substitute the active
+// bindings at gameplay call sites, including the navigation panel.
+for(const site of [0x41d655,0x41da2a,0x47dae1,0x47e379,0x47f6e4]){
+  const p=raw(site-base)
+  assert.equal(exe[p],0xe8)
+  assert.equal(site+5+exe.readInt32LE(p+1),0x446526)
+  branch(site,address(site===0x41d655?'MotionBindings':'NavBindings'),0xe8)
+}
+
 // Add wheel input to the room motion tick without changing key bindings.
 assert.equal(exe.toString('hex',raw(0x4f71b7-base),raw(0x4f71bc-base)),'e858140000')
 branch(0x4f71b7,address('WheelTick'),0xe8)

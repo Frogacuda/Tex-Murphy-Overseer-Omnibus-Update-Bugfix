@@ -501,6 +501,7 @@ struct Display
 };
 std::unique_ptr<Display> display;
 // Match the active, busy and paused gates in MotionWindow::Poll.
+void controlKey(UINT, WPARAM, LPARAM, Display &);
 bool motionEnabled()
 {
     P root = *game<P *>(0x53e848);
@@ -601,6 +602,8 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             d->present(false);
         return 0;
     }
+    if (msg == WM_KEYDOWN || msg == WM_KILLFOCUS)
+        controlKey(msg,wp,lp,*d);
     if (msg == WM_MOUSEWHEEL && d->roomInput() && motionEnabled() && d->wheel(wp))
         return 0;
     if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL)
@@ -756,6 +759,7 @@ extern "C" BOOL WINAPI ProfileWrite(LPCSTR section, LPCSTR key, LPCSTR value, LP
 }
 
 #include "preferences.inl"
+#include "controls.inl"
 // The shipped scan converter receives a hidden result pointer, two spans
 // and ECX's pixel count on the stack. Preserve its original pointer result.
 extern "C" Pixel **__fastcall Scan(P canvas, void *, Pixel **out, Pixel *src, Pixel *dst, unsigned count)
@@ -983,6 +987,7 @@ extern "C" void __fastcall WheelTick(P scene, void *, unsigned ms)
 {
     auto tick = game<void(__thiscall *)(P, unsigned)>(0x4f8614);
     auto d = display.get();
+    if (d && controls::current().modern) controls::tick(scene,ms,*d);
     if (!d || !d->wheelDegrees)
         return tick(scene, ms);
     if (!d->roomInput() || !motionEnabled())
@@ -1427,6 +1432,7 @@ METHOD ClearMaps(P)
         // Release each image separately to avoid a 256 KiB stack temporary.
         for (auto &image : d.images)
             image = Image{};
+        controls::motion.reset();
         d.map = Map{};
         d.hasScene = false;
         d.wheelDegrees = 0;

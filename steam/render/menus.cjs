@@ -78,6 +78,15 @@ module.exports = function menus(b,raw,opt) {
   // Retain the actual static text records (style, alignment, font and
   // dimensions). The four 1x1 tab markers are never label prototypes.
   const caption=(c,text)=>({...c,text})
+  // Reuse the Defaults button's art and font in the open center slot.
+  update(1024,(a,item)=>[
+    ...a.slice(0,4),
+    ...a.slice(4,-4).map(c=>{
+      if(c.text.startsWith('Down '))return clone(c,2902,'Down x:120 y:263 w:100')
+      return {...c,text:c.text.replace(/ +/g,' ').replace(' h:20','')}
+    }),
+    item(9),item(2048),clone(item(2048),2901,'x:263 y:438 w:114 h:30 Classic'),item(2),item(1)])
+
   update(1025,(a,item)=>[
     ...a.slice(0,4),
     caption(a[4],'Aspect Ratio x:125 y:150 w:72 h:45'),
