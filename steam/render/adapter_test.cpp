@@ -231,6 +231,55 @@ void sceneClockTest()
     require(a.frame == 2 && d.frame == 2, "resume current key");
     puts("Scene clock tests passed");
 }
+static void testWalkContact()
+{
+    using walking::Vec;
+    int calls = 0;
+    // Center of the player may travel in x <= 0, z <= 1. Return the
+    // movement up to the first wall and let the caller sweep the slide.
+    auto sweep = [&](Vec p, Vec step, Vec &slide) {
+        ++calls;
+        slide = {};
+        float tx = step.x > 0 ? -p.x / step.x : 2;
+        float tz = step.z > 0 ? (1 - p.z) / step.z : 2;
+        float t = std::min({1.f, tx, tz});
+        if (t < 1)
+        {
+            if (tx <= tz) slide.z = step.z * (1 - t);
+            else slide.x = step.x * (1 - t);
+        }
+        return Vec{step.x * t, step.y * t, step.z * t};
+    };
+    Vec slide{};
+    auto open = walking::advance({-3,0,0}, {1,0,.2f}, slide, sweep);
+    require(calls == 1 && open.x == 1 && open.z == .2f, "unobstructed walk");
+    for (unsigned hz : {30u,60u,120u,144u,240u})
+    for (float lateral : {.24f, 2.f})
+    {
+        Vec pos{-.055f,0,0};
+        for (unsigned i = 0; i < hz; ++i)
+        {
+            unsigned ms = (i+1)*1000/hz - i*1000/hz;
+            auto delta = walking::advance(pos, {ms*.001f,0,lateral*ms*.001f}, slide, sweep);
+            pos.x += delta.x;
+            pos.z += delta.z;
+            if (slide.x || slide.z)
+            {
+                Vec unused{};
+                auto second = sweep(pos, slide, unused);
+                pos.x += second.x;
+                pos.z += second.z;
+            }
+            require(pos.x <= .00001f && pos.z <= 1.00001f, "wall penetration");
+        }
+        require(std::abs(pos.x) < .00001f && std::abs(pos.z - std::min(lateral,1.f)) < .00001f,
+                "wall slide and corner stop");
+    }
+    calls = 0;
+    walking::advance({0,0,0}, {4,0,2.f}, slide, sweep);
+    require(calls <= 129, "bounded collision work");
+    puts("Open movement, slow wall sliding, corners and stalled frames passed");
+}
 static void testWheelPitch()
 {
     Display d;
@@ -580,6 +629,7 @@ try
     at<HFILE>(record.data(), 0) = file;
     at<P>(record.data(), 0xa4) = slots.data();
     _llseek(file, 11, FILE_BEGIN);
+    testWalkContact();
     testWheelPitch();
     display = std::make_unique<Display>();
     auto &d = *display;

@@ -163,7 +163,31 @@ exe[probe+5]=0x90
 // Add wheel input to the room motion tick without changing key bindings.
 assert.equal(exe.toString('hex',raw(0x4f71b7-base),raw(0x4f71bc-base)),'e858140000')
 branch(0x4f71b7,address('WheelTick'),0xe8)
-// SweepTest::Move rejects steps below 0.0052 world units before the
+// The sweep normalizes its direction. Keep a small guard against zero,
+// independent of the player radius and the short-edge rejection test.
+// A 0.0052 dead zone discarded slow movement and the second slide pass.
+{
+  const epsilon = 0.00001
+  const guard = raw(0x52f3dc-base), clearance = raw(0x52f3d8-base)
+  assert.equal(u32(raw(0x5108dd-base)),0x52f3dc)
+  assert.equal(u32(raw(0x510724-base)),0x52f3d8)
+  assert.equal(exe.readFloatLE(guard),Math.fround(0.0052))
+  assert.equal(exe.readFloatLE(clearance),Math.fround(Math.fround(0.6)+0.004))
+  const radius = exe.readFloatLE(raw(0x52f3bc-base))
+  assert.equal(radius,Math.fround(0.6))
+  exe.writeFloatLE(epsilon,guard)
+  // Stop just outside contact. The old 0.004 correction could reverse
+  // a short step and produce a repeated bounce against a flat wall.
+  exe.writeFloatLE(radius+epsilon,clearance)
+  // LimitMotion formerly added 0.004 past an endpoint. Subtract the
+  // guard instead. Retain the original absolute-address relocation.
+  const endpoint = raw(0x5105ec-base)
+  assert.equal(exe.toString('hex',endpoint,endpoint+6),'d805d4f35200')
+  assert(relocs.has(0x5105ee-base))
+  exe[endpoint+1]=0x25
+  put(endpoint+2,0x52f3dc)
+}
+// SweepTest::Move rejects near-zero steps before the
 // normal slide initialization. WalkControl consumes both vectors even
 // then. Clear the hidden result and the caller's slide in that branch.
 // Both callers pass valid storage, including the second slide pass.
@@ -182,6 +206,8 @@ branch(0x4f71b7,address('WheelTick'),0xe8)
   exe.fill(0x90,begin,end)
   code.copy(exe,begin) // existing epilogue reloads the result pointer
 }
+// Subdivide contact in the first pass only. Keep the native slide pass.
+branch(0x4f8c50,address('WalkSweep'),0xe8)
 // Keep scene track entry points and retire the accumulating float clock.
 erase(0x51384d,0x5138f1,'legacy key retiming')
 erase(0x513d74,0x513d9b,'scene duration')

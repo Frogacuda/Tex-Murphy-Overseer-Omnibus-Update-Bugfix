@@ -4,6 +4,14 @@ const {r,opt,sections,raw,bytes,string}=require('./image.cjs').image(
  fs.readFileSync(process.argv[2] || 'build/Overseer.Current.exe'))
 assert(r(opt+16)>=0x201000)
 assert.equal(bytes.readUInt16LE(opt+70)&0x140,0x140)
+// Movement and edge clearance should not share the short-edge threshold.
+assert.equal(bytes.readFloatLE(raw(0x12f3dc)),Math.fround(0.00001))
+assert.equal(bytes.readFloatLE(raw(0x12f3d8)),Math.fround(Math.fround(.6)+.00001))
+assert.equal(bytes.toString('hex',raw(0x1105ec),raw(0x1105f2)),'d825dcf35200')
+assert.equal(bytes[raw(0xf8c50)],0xe8)
+const walkTarget=0xf8c55+bytes.readInt32LE(raw(0xf8c51))
+assert(walkTarget>=0x201000 && sections.some(s=>s.flags&0x20000000 && walkTarget>=s.va && walkTarget<s.va+s.length))
+assert.equal(0xf8d25+bytes.readInt32LE(raw(0xf8d21)),0x11086f)
 // Require a process manifest in the final image, including renamed builds.
 function resourceChild(dir,id,branch){
  const n=bytes.readUInt16LE(dir+12)+bytes.readUInt16LE(dir+14)
