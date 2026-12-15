@@ -3,17 +3,28 @@ using namespace dvd;
 int main(int argc, char **argv) try {
   ensure(argc == 3, "NativeTest GameDir inventory");
   string root = string(argv[1]) + "/";
-  // Compare the notebook RGB path to the decoder across the entire
-  // legal luma range, allowing one code value for RGB rounding.
+  // The JPEG and the DVD encode neutral grey at different source levels.
   for (int y = 16; y <= 235; y++) {
-    int raw = Filter::light(y, 0) >> 8;
     int movie = Filter::light(y, movieGrade) >> 8;
-    auto photo = gradeStill(0xff000000u | raw * 0x010101u);
-    ensure(abs(int(photo & 255) - movie) <= 1, "notebook shadow curve");
+    auto photo = gradeStill(0xff000000u | (y + 3) * 0x010101u);
+    ensure(photo == (0xff000000u | movie * 0x010101u), "notebook grey ramp");
   }
-  ensure(gradeStill(0xff000000) == 0xff000000 &&
-         gradeStill(0xffffffff) == 0xffffffff &&
-         gradeStill(0xff404040) == 0xff373737, "notebook levels");
+  ensure(gradeStill(0xff101010) == 0xff000000 &&
+         gradeStill(0xffeeeeee) == 0xffffffff &&
+         gradeStill(0x7f0c0c0c) == 0x7f000000, "notebook levels");
+  // Decode a representative warm/cool palette using the two matrices.
+  for (int y : {64,128,176}) {
+    for (int u : {-20,0,20}) for (int v : {-20,0,20}) {
+      auto rgb = [](int l,int r,int g,int b) {
+        return 0xff000000u | ((l+r)>>8) | (((l+g)>>8)<<8) | (((l+b)>>8)<<16);
+      };
+      auto photo=gradeStill(rgb(256*(y+3)+128,359*v,-88*u-183*v,454*u));
+      auto movie=rgb(Filter::light(y,movieGrade),409*v,-100*u-208*v,516*u);
+      for (int c : {0,8,16})
+        ensure(abs(int((photo>>c)&255)-int((movie>>c)&255))<=2,"notebook chroma");
+    }
+  }
+  puts("Notebook DVD levels, grey ramp and chroma passed");
   Stream player;
   player.open(root + "DATA/C60/C60.001");
   player.seek(4 * rate);

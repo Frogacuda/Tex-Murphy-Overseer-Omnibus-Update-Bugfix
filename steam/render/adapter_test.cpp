@@ -1096,11 +1096,11 @@ try
     auto pixels = d.gpu.readback();
     require(std::count_if(pixels.begin(), pixels.end(), [](Pixel p) { return (p & 0xffffff) > 0; }) > 10000,
             "movie pixels");
-    // Use the paused picture as test input for the JPEG path. The reference
-    // applies the decoder grade once before fitting the same pixels.
+    // Independent notebook and video inputs for the same three-tone
+    // test card. A missing or repeated range conversion must not pass.
     auto photo = d.held;
-    for (auto &texel : photo)
-        texel = rgba(texel, false);
+    for (size_t i=0; i<photo.size(); ++i)
+        photo[i] = i%720<240 ? 0x101010 : i%720<480 ? 0x838383 : 0xeeeeee;
     for (unsigned client : {1200u, 1600u})
     {
         d.gpu.clientW = client;
@@ -1109,8 +1109,9 @@ try
         d.resetBackdrop();
         d.captureFilm();
         require(d.held.size() == photo.size(), "paused movie dimensions");
-        for (auto &texel : d.held)
-            texel = dvd::gradeStill(texel);
+        for (size_t i=0; i<d.held.size(); ++i)
+            d.held[i] = i%720<240 ? 0xff000000 : i%720<480 ? 0xff7d7d7d : 0xffffffff;
+        d.gpu.gammaPower = client==1200 ? 1.f : .8f;
         d.layer.assign(d.w * d.h, transparent);
         d.composite();
         auto reference = d.gpu.readback();
@@ -1125,10 +1126,18 @@ try
             std::fill_n(d.layer.data() + d.w * y + d.w - 110, 100, 0x335577);
         d.composite();
         auto notebook = d.gpu.readback();
-        require(notebook[675 * 1600 + 1510] == 0xff775533 &&
+        auto overlay=notebook[675 * 1600 + 1510];
+        for (int shift : {0,8,16})
+        {
+            int original=(0xff775533u>>shift)&255;
+            int expected=int(std::round(255*std::pow(original/255.,d.gpu.gammaPower)));
+            require(std::abs(int((overlay>>shift)&255)-expected)<=1,"notebook overlay gamma");
+        }
+        require((overlay>>24)==255 &&
                     std::equal(reference.begin(), reference.begin() + 590 * 1600, notebook.begin()),
                 "notebook overlay at right");
     }
+    d.gpu.gammaPower = 1.f;
     d.gpu.clientW = d.gpu.clientH = 0;
     d.w = 800;
     d.layer.resize(d.w * d.h);

@@ -23,8 +23,8 @@ struct Picture
         return progressive ? -1 : ((top ? 0 : 1) ^ (index & 1));
     }
 };
-// Translate an already decoded, full-range notebook photo to the active
-// player's presentation colors. Frames returned by draw() already match.
+// Normalize the STILLS.LS notebook JPEGs to DVD presentation colors.
+// Frames returned by draw() are already normalized.
 uint32_t gradeStill(uint32_t rgba);
 struct Stream
 {

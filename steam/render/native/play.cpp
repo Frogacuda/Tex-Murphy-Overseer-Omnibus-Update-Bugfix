@@ -122,21 +122,6 @@ static double shadowReduction(double x, int grade) {
                       : 0;
 }
 
-uint32_t gradeStill(uint32_t rgba) {
-  // A notebook JPEG has already been expanded to RGB. Recover full-range
-  // BT.601 luma and shift all three channels equally to retain chroma.
-  static const auto reduction = [] {
-    array<int, 256> values{};
-    for (int y = 0; y < 256; ++y)
-      values[y] = int(round(255 * shadowReduction(y / 255., movieGrade)));
-    return values;
-  }();
-  int r = rgba & 255, g = (rgba >> 8) & 255, b = (rgba >> 16) & 255;
-  int delta = reduction[(299 * r + 587 * g + 114 * b + 500) / 1000];
-  return (rgba & 0xff000000u) | max(0, r - delta) |
-         (max(0, g - delta) << 8) | (max(0, b - delta) << 16);
-}
-
 struct Filter {
   // Correct SD luma before field reconstruction. Keep nominal black and white
   // fixed.
@@ -185,6 +170,23 @@ struct Filter {
     f.grade = clamp(shadows, 0, 2);
   }
 };
+uint32_t gradeStill(uint32_t rgba) {
+  // STILLS.LS contains JPEGs made from studio-range video. The JPEG
+  // loader converts the matrix to RGB but leaves the levels compressed.
+  // Across the eight notebook shots, matching DVD backgrounds also
+  // measure about three luma codes darker than their JPEG counterparts.
+  constexpr int stillLift = 3;
+  int r = rgba & 255, g = (rgba >> 8) & 255, b = (rgba >> 16) & 255;
+  int y = (299 * r + 587 * g + 114 * b + 500) / 1000;
+  int light = Filter::light(max(0, y - stillLift), movieGrade);
+  // Expand the chroma residual separately (255/224 in 8.8 fixed point).
+  auto channel = [=](int c) {
+    return uint32_t(clamp((light + (c - y) * 291) >> 8, 0, 255));
+  };
+  return (rgba & 0xff000000u) | channel(r) | (channel(g) << 8) |
+         (channel(b) << 16);
+}
+
 struct RateConverter {
   // One output every 1001/1000 source samples, 24-tap windowed sinc.
   float history[6][24]{};

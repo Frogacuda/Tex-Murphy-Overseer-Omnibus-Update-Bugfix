@@ -20,7 +20,7 @@ The camera can expand horizontally. The interface uses a height-based scale with
 
 ## Movie playback
 
-[Native playback](steam/render/native/README.md) reads local DVD program streams. A worker decodes video and sound ahead of presentation. Authored field order and repeat flags control reconstruction. The decoder deblocks field rows and grades shadows. The notebook still uses the same grade once, before the shared display gamma pass.
+[Native playback](steam/render/native/README.md) reads local DVD program streams. A worker decodes video and sound ahead of presentation. Authored field order and repeat flags control reconstruction. The decoder deblocks field rows and grades shadows. The eight notebook JPEGs retain studio levels after JPEG decoding. Their backgrounds average about three luma codes above matching DVD shots. The notebook restores DVD levels and chroma, applying the same shadow curve as playback before the shared display gamma pass. Frames held directly from playback need no second conversion.
 
 The [DVD caption selector](steam/render/runtime.inl) uses absolute playback position before compositing each update. It applies the optional DVD delay and original movie multiplier, with reviewed rates for C14.020 and C24.000 (0.91), C11.026 and C06.008 (0.99), and C47.032 (1.287). The restaurant scene C41.000 retains its cue map. C47.032 ends on English cue 57. The five later records describe dialogue outside the DVD edit. The compositor presents the original 580-pixel wrapped text on a centered 640×480 scale, independent of interactive overlays. After a stall it selects the latest due cue. A backward seek resets the forward scan without discarding the loaded text. The dialog timer still checks for skips and completion.
 
