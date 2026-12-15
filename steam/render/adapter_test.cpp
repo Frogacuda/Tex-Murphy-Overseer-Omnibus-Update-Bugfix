@@ -681,6 +681,31 @@ try
                 "activation preserves owner");
         require(CanvasMode(video, nullptr, 8) == S_OK && at<unsigned>(video, 0x1ac6) == 8, "movie transition");
     }
+    {
+        auto instance=std::make_unique<Display>();
+        auto &view=*instance;
+        view.w=1000;
+        view.h=600;
+        require(!view.wantsClip(),"no client lock at startup");
+        view.setCursorClip({0,0,999,599});
+        for (POINT size : {POINT{1280,768}, POINT{2560,1440}, POINT{1280,768}})
+        {
+            view.gpu.clientW=size.x;
+            view.gpu.clientH=size.y;
+            RECT client{0,0,size.x,size.y};
+            auto physical=view.clientLimits(client);
+            require(view.wantsClip() && EqualRect(&client,&physical),"full client follows mode and rollback");
+            auto edge=view.logical({size.x-1,size.y-1});
+            require(edge.x==999 && edge.y==599,"far edge reachable after mode change");
+        }
+        view.setCursorClip({200,150,800,450});
+        view.gpu.clientW=2560;
+        view.gpu.clientH=1440;
+        auto lock=view.clientLimits({0,0,2560,1440});
+        require(lock.left==560 && lock.right==2000 && lock.top==360 && lock.bottom==1080,
+                "puzzle bounds rescale independently");
+        puts("Windowed, fullscreen, rollback and puzzle cursor bounds passed");
+    }
     // Borderless uses desktop pixels even when the back buffer is smaller.
     // Check every legal coordinate independently on both axes.
     for (unsigned width : {800u, 1067u, 1400u})

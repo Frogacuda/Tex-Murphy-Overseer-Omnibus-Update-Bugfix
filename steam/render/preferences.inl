@@ -275,6 +275,9 @@ void place(Display &d, Gpu &gpu, const Presentation &p)
     GetClientRect(d.window, &r);
     gpu.clientW = std::max(1L, r.right);
     gpu.clientH = std::max(1L, r.bottom);
+    // DXGI may finish changing the client after the last WM_SIZE.
+    // This also covers rejected settings and automatic rollback.
+    d.applyClip();
     p.apply(gpu);
 }
 void prepare(Gpu &gpu, Presentation &p)

@@ -299,7 +299,13 @@ struct Display
     std::vector<Pixel> layer;
     Rect camera{};
     bool inFrame = false, hasScene = false, busy = false;
-    RECT cursorClip{}; // Active game-space bounds, independent of OS focus.
+    RECT cursorClip{}; // Optional puzzle bounds, independent of OS focus.
+    // An empty logical rectangle can still mean Windows is confining the
+    // pointer to the client. Recompute that physical clip after mode changes.
+    bool clipClient = false;
+    bool wantsClip() const { return clipClient || cursorClip.right; }
+    RECT clientLimits(RECT client) const;
+    BOOL applyClip() const;
     bool inactive = false, focusApplied = true, changingFocus = false;
     unsigned flips = 0;
     ULONGLONG last = 0;
@@ -393,6 +399,7 @@ struct Display
     }
     void setCursorClip(RECT r)
     {
+        clipClient = true;
         // WinMan restores a cached screen rectangle on activation, even
         // when a puzzle had called ClipTo directly. Keep the live capture.
         if (r.left <= 0 && r.top <= 0 && r.right >= LONG(inputWidth()) - 1 && r.bottom >= LONG(inputHeight()) - 1)
@@ -648,12 +655,12 @@ extern "C" void __cdecl WindowActive()
     }
     if (display.get() == d)
     {
-        if (d->cursorClip.right)
+        if (d->wantsClip())
         {
             if (!active)
                 ClipCursor(nullptr);
             else if (GetForegroundWindow() == d->window)
-                Confine(&d->cursorClip);
+                d->applyClip();
         }
         d->changingFocus = false;
         d->last = 0;
@@ -681,8 +688,8 @@ LRESULT CALLBACK route(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         {
             d->gpu.clientW = client.right;
             d->gpu.clientH = client.bottom;
-            if (d->cursorClip.right && GetForegroundWindow() == hwnd && GetFocus() == hwnd)
-                Confine(&d->cursorClip);
+            if (d->wantsClip() && GetFocus() == hwnd)
+                d->applyClip();
         }
     }
     if (msg == WM_SYSCOMMAND && d->suppressIdleCommand(wp, GetForegroundWindow()))
@@ -1232,6 +1239,7 @@ extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
     if (!d || !canvas || d->puzzle || d->w < 640 || d->h < 480)
         return run(first, second);
     const auto previousClip = d->cursorClip;
+    const bool previousClient = d->clipClient;
     const int width = at<int>(canvas, 8), height = at<int>(canvas, 12);
     if (d->heldPuzzle) d->resetBackdrop();
     d->puzzle = true;
@@ -1252,7 +1260,8 @@ extern "C" void WINAPI PuzzleModule(P entry, int first, int second)
         d->puzzle = false;
         if (visible) game<void(__fastcall *)(P)>(0x4d39c1)(cursor);
         d->cursorClip = previousClip;
-        if (previousClip.right) Confine(&d->cursorClip);
+        d->clipClient = previousClient;
+        if (d->wantsClip()) d->applyClip();
         else Confine(nullptr);
     }
 }
@@ -1559,21 +1568,23 @@ extern "C" BOOL WINAPI Confine(const RECT *r)
     auto &d = *display;
     // Null temporarily releases Windows capture during task switching.
     if (!r)
+    {
+        if (!d.changingFocus) d.clipClient = false;
         return ClipCursor(nullptr);
+    }
     d.setCursorClip(*r);
     if (r != &d.cursorClip && !d.changingFocus)
         report("Cursor limits %ld %ld %ld %ld client %u x %u", r->left, r->top, r->right, r->bottom,
                d.gpu.clientW, d.gpu.clientH);
-    if (d.inactive || GetForegroundWindow() != d.window)
-        return TRUE;
-    RECT rect{};
-    if (!GetClientRect(d.window, &rect) || !rect.right || !rect.bottom)
-        return FALSE;
-    if (d.cursorClip.right)
+    return d.applyClip();
+}
+RECT Display::clientLimits(RECT rect) const
+{
+    if (cursorClip.right)
     {
-        auto c = d.cursorClip;
-        auto a = d.physical({c.left, c.top}), b = d.physical({c.right, c.bottom});
-        auto last = d.physical({c.right - 1, c.bottom - 1});
+        auto c = cursorClip;
+        auto a = physical({c.left, c.top}), b = physical({c.right, c.bottom});
+        auto last = physical({c.right - 1, c.bottom - 1});
         b.x = std::max(b.x, last.x + 1);
         b.y = std::max(b.y, last.y + 1);
         // A downscaled window can collapse a one-cell lock to zero pixels.
@@ -1582,7 +1593,17 @@ extern "C" BOOL WINAPI Confine(const RECT *r)
         rect.right = std::clamp(b.x, rect.left + 1, rect.right);
         rect.bottom = std::clamp(b.y, rect.top + 1, rect.bottom);
     }
-    MapWindowPoints(d.window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
+    return rect;
+}
+BOOL Display::applyClip() const
+{
+    if (!wantsClip() || inactive || GetForegroundWindow() != window || IsIconic(window))
+        return TRUE;
+    RECT rect{};
+    if (!GetClientRect(window, &rect) || !rect.right || !rect.bottom)
+        return FALSE;
+    rect = clientLimits(rect);
+    MapWindowPoints(window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
     return ClipCursor(&rect);
 }
 
