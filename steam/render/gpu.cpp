@@ -342,7 +342,7 @@ static D3D11_BOX visibleOverlay(const Pixel *pixels, unsigned w, unsigned h)
 }
 void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, const MovieFit *movie,
                   const Pixel *picture, bool immediate, const Pixel *artwork, bool examine, bool puzzle, bool heldPuzzle,
-                  const Pixel *subtitles, bool overUI)
+                  const Pixel *subtitles, VoicePlane voice)
 {
     // The final gamma pass covers the matte and the artwork together.
     // Dominant borders in EXAM GIF/FLC files and OVERSEER.GIF respectively.
@@ -461,21 +461,23 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
                 {0, movie->full ? 0.f : float(MovieFit::top), 720.f, movie->full ? 480.f : float(MovieFit::lines)},
                 movie->full ? output(4, 3) : output(16, 9), true);
         }
-        auto renderText = [&] {
-            if (!subtitleView)
+        auto renderText = [&](const Pixel *data, unsigned tw, unsigned th, Rect r) {
+            if (!subtitleView || tw!=textW || th!=textH)
             {
-                auto t = desc(640, 80, color, D3D11_BIND_SHADER_RESOURCE);
+                auto t = desc(tw, th, color, D3D11_BIND_SHADER_RESOURCE);
                 check(dev->CreateTexture2D(&t, nullptr, subtitleImage.ReleaseAndGetAddressOf()));
                 check(dev->CreateShaderResourceView(subtitleImage.Get(), nullptr, subtitleView.ReleaseAndGetAddressOf()));
+                textW=tw;
+                textH=th;
             }
-            ctx->UpdateSubresource(subtitleImage.Get(), 0, nullptr, subtitles, 640 * 4, 0);
-            auto r = output(640, 480);
-            r.y += r.h * (400.f / 480.f);
-            r.h *= 80.f / 480.f;
-            renderLayer({0, 0, 640, 80}, r, false, false, true);
+            ctx->UpdateSubresource(subtitleImage.Get(), 0, nullptr, data, tw * 4, 0);
+            renderLayer({0, 0, float(tw), float(th)}, r, false, false, true);
         };
-        if (!overUI && picture && subtitles && movie && movie->applicable(w, h))
-            renderText();
+        auto strip = output(640, 480);
+        strip.y += strip.h * (400.f / 480.f);
+        strip.h *= 80.f / 480.f;
+        if (picture && subtitles && movie && movie->applicable(w, h))
+            renderText(subtitles,640,80,strip);
         if (artwork && !examine && !puzzle)
         {
             if (!titleView)
@@ -493,7 +495,21 @@ void Gpu::compose(const Pixel *pixels, unsigned w, unsigned h, bool showWorld, c
             renderLayer({float((w - 640) / 2), float((h - 480) / 2), 640, 480}, output(640, 480));
         else if (hasUI)
             renderLayer({0, 0, float(w), float(h)}, canvas);
-        if (overUI && subtitles) renderText();
+        if (voice.pixels)
+        {
+            auto r=strip;
+            if (!voice.docked)
+            {
+                // Use the transform of the surface that owns the text.
+                // An interactive prompt keeps its authored position.
+                auto area=puzzle || examine ? output(640,480) : canvas;
+                float sx=area.w/(puzzle || examine ? 640 : w), sy=area.h/(puzzle || examine ? 480 : h);
+                int x=voice.x, y=voice.y;
+                if (examine && !puzzle) { x-=int(w-640)/2; y-=int(h-480)/2; }
+                r={area.x+x*sx,area.y+y*sy,voice.w*sx,voice.h*sy};
+            }
+            renderText(voice.pixels,voice.w,voice.h,r);
+        }
         ctx->OMSetRenderTargets(0, nullptr, nullptr);
     }
     if (adjust)

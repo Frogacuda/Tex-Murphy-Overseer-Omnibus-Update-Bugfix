@@ -12,8 +12,12 @@ assert.equal(bytes[raw(0xf8c50)],0xe8)
 const walkTarget=0xf8c55+bytes.readInt32LE(raw(0xf8c51))
 assert(walkTarget>=0x201000 && sections.some(s=>s.flags&0x20000000 && walkTarget>=s.va && walkTarget<s.va+s.length))
 assert.equal(0xf8d25+bytes.readInt32LE(raw(0xf8d21)),0x11086f)
-// Verify the travel voice lifecycle and both text passes use the compositor.
-for(const site of [0x507ea,0x522f2,0x5256f,0x831f9,0x83391,0x9b786,0x9ae86,0x9af9b,0x9b051]){
+// Both caption targets must bypass the legacy matte and save-under.
+for(const [from,to] of [[0x9ab64,0x9abcb],[0x9b16e,0x9b17d]]){
+  assert.equal(bytes[raw(from)],0xe9)
+  assert.equal(from+5+bytes.readInt32LE(raw(from+1)),to)
+}
+for(const site of [0x9ac67,0x9ba51,0x9ae86,0x9af9b,0x9b051]){
   assert.equal(bytes[raw(site)],0xe8)
   const dest=site+5+bytes.readInt32LE(raw(site)+1)
   assert(sections.some(s=>s.name==='.runtime' && dest>=s.va && dest<s.va+s.length))

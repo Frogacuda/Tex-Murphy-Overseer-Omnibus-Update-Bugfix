@@ -600,11 +600,20 @@ exe[raw(0x42c28)]=0x90
 assert.equal(exe[raw(0x13a56)],0xe8)
 assert.equal(0x413a5b+exe.readInt32LE(raw(0x13a57)),0x4132cc)
 branch(0x413a56,address('BrainMove'),0xe8)
-// Travel uses the voice window, separately from the movie selector.
-// Keep its timer and wrapping. Redirect the panel and both glyph passes.
+// All spoken text goes through the paragraph widget. Avoid saving a
+// rectangle from a changing screen or restoring it over another window.
+// The offscreen version already has its own image. Draw its shadow and
+// glyphs directly on that image, omitting only the opaque backdrop.
+assert.equal(exe.toString('hex',raw(0x9ab64),raw(0x9ab6e)),'837d0c000f845d000000')
+redirect(0x49ab64,0x49abcb,'voice caption save-under')
+assert.equal(0x49b17d+exe.readInt32LE(raw(0x9b179)),0x49b37e)
+redirect(0x49b16e,0x49b17d,'offscreen voice caption matte')
+// The common reset calls Window::SetText(NULL,0) even for timer expiry.
+assert.equal(exe.toString('hex',raw(0x9ac67),raw(0x9ac6d)),'ff90c8000000')
+branch(0x49ac67,address('VoiceReset'),0xe8)
+exe[raw(0x9ac6c)]=0x90
 for (const [site, original, name] of [
-  ...[0x4507ea,0x4522f2,0x45256f,0x4831f9].map(site=>[site,0x49aad8,'TravelVoiceStart']),
-  ...[0x449d0f,0x452742,0x46b2c1,0x483391,0x49b786].map(site=>[site,0x49ac17,'TravelVoiceStop']),
+  [0x49ba51,0x49ad95,'VoicePaint'],
   [0x49ae86,0x49b37e,'VoiceBackground'], [0x49af9b,0x4a75eb,'VoiceShadow'],
   [0x49b051,0x4a75eb,'VoiceText']
 ]){

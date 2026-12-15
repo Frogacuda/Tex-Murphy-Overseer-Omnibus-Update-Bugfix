@@ -240,15 +240,14 @@ struct SubtitleLayer
     void clear() { ink.clear(); }
 
     template<class Row, class Draw>
-    void paint(Row row, Draw draw)
+    void paint(Row row, Draw draw, int left=50, int top=490, int width=640, int height=80)
     {
-        constexpr int width = 640, height = 80;
         saved.resize(width * height);
         ink.resize(width * height);
-        Pixel *lines[height];
+        std::vector<Pixel *> lines(height);
         for (int y = 0; y < height; ++y)
         {
-            auto p = lines[y] = row(490 + y) + 50;
+            auto p = lines[y] = row(top + y) + left;
             std::copy_n(p, width, saved.data() + y * width);
             std::fill_n(p, width, 0u);
         }
@@ -271,11 +270,57 @@ struct SubtitleLayer
         }
     }
 };
+// Positions come from the caption window, including the notebook and
+// puzzle layouts. Only bottom-docked lines use the larger DVD type scale.
+struct VoiceLayer : SubtitleLayer
+{
+    P owner = nullptr;
+    int x = 0, y = 0, width = 0, height = 0;
+    bool docked = false;
+    bool begin(P window, int w, int h)
+    {
+        clear();
+        owner = nullptr;
+        int l=at<int>(window,0x14), t=at<int>(window,0x18);
+        int r=at<int>(window,0x1c), b=at<int>(window,0x20);
+        if (l<0 || t<0 || l>=w || t>=h || r<=l || b<=t) return false;
+        owner=window;
+        x=l; y=t;
+        width=std::min(w-1,r)-l+1;
+        height=std::min(h-1,b)-t+1;
+        docked=b>=h-1 && width<=600 && h>=570 && w>=690;
+        return true;
+    }
+    bool remove(P window)
+    {
+        if (owner != window) return false;
+        owner=nullptr;
+        clear();
+        return true;
+    }
+    template<class Row, class Draw>
+    void line(Row row, Draw draw, int &penX, int &penY)
+    {
+        if (!docked)
+            return paint(row, draw, x, y, width, height);
+        int oldX=penX, oldY=penY;
+        int index=(oldY-y-6)/20;
+        penX=80;
+        penY=500+std::clamp(index,0,3)*15;
+        paint(row,draw);
+        penX=oldX;
+        penY=oldY;
+    }
+    VoicePlane plane() const
+    {
+        if (!owner || ink.empty()) return {};
+        return {ink.data(),x,y,docked?640:width,docked?80:height,docked};
+    }
+};
 struct Display
 {
-    SubtitleLayer subtitles, narration;
-    P travelVoice = nullptr;
-    bool drawingVoice = false;
+    SubtitleLayer subtitles;
+    VoiceLayer narration;
     GameplayPacer pacer;
     DragOverlay drag;
     Gpu gpu;
@@ -544,11 +589,10 @@ struct Display
         }
         if (!puzzle && !examine && !film)
             drag.draw(layer.data(), w, h);
-        bool voice = travelVoice && !narration.ink.empty() && !menu && !puzzle && !examine && backdrop.empty();
         gpu.compose(layer.data(), w, h, roomUI, film ? &heldFit : nullptr, film ? held.data() : nullptr, immediate,
                     backdrop.empty() ? nullptr : backdrop.data(), examine, puzzle, heldPuzzle,
-                    voice ? narration.ink.data() :
-                    film && movieDialog && !subtitles.ink.empty() ? subtitles.ink.data() : nullptr, voice);
+                    film && movieDialog && !subtitles.ink.empty() ? subtitles.ink.data() : nullptr,
+                    narration.plane());
     }
     P movieDialog = nullptr;
     bool drawingCaptions = false;
@@ -1932,68 +1976,39 @@ catch (const std::exception &e)
     return 1;
 }
 #include "archives.inl"
-// This window speaks during travel while the destination panel is still
-// visible. Its paint timer can fire inside Load. Never capture and later
-// restore a stale rectangle from the moving panel.
-extern "C" void __fastcall TravelVoiceStart(P owner, void *, P text, int save)
-{
-    if (display)
-    {
-        // Both script narration and travel can use this same lower
-        // caption window. Other layouts include the upper room message.
-        bool lower = at<int>(owner, 0x18) == 500;
-        display->travelVoice = lower ? owner : nullptr;
-        display->drawingVoice = false;
-        display->narration.clear();
-        if (lower) save = 0;
-        report("Voice window y=%d overlay=%d", at<int>(owner, 0x18), lower);
-    }
-    game<void(__thiscall *)(P,P,int)>(0x49aad8)(owner, text, save);
-}
-extern "C" void __fastcall TravelVoiceStop(P owner, void *)
+// Intercept the shared paragraph paint instead of identifying speakers
+// by script call site. A blank record must remove the preceding glyphs.
+extern "C" void __fastcall VoicePaint(P owner, void *, int flags)
 {
     auto d = display.get();
-    bool redraw = d && d->travelVoice == owner;
-    if (redraw)
-    {
-        d->travelVoice = nullptr;
-        d->drawingVoice = false;
-        d->narration.clear();
-    }
-    game<void(__thiscall *)(P)>(0x49ac17)(owner);
-    if (redraw && display.get() == d) d->present(false);
+    bool previous = d && d->narration.remove(owner);
+    game<void(__thiscall *)(P,int)>(0x49ad95)(owner,flags);
+    if (previous && display.get()==d && d->narration.ink.empty()) d->present(false);
+}
+extern "C" void __fastcall VoiceReset(P owner, void *, P text, int flags)
+{
+    auto d = display.get();
+    bool previous = d && d->narration.remove(owner);
+    at<void(__thiscall *)(P,P,int)>(at<P>(owner,0),0xc8)(owner,text,flags);
+    if (previous && display.get()==d) d->present(false);
 }
 extern "C" void __fastcall VoiceBackground(P owner, void *, P canvas)
 {
     if (display)
-    {
-        display->drawingVoice = display->travelVoice == owner;
-        report("Voice paint y=%d overlay=%d", at<int>(owner, 0x18), display->drawingVoice);
-        if (display->drawingVoice)
-            return display->narration.clear();
-    }
-    game<void(__thiscall *)(P,P)>(0x49b37e)(owner, canvas);
+        display->narration.begin(owner,at<int>(canvas,8),at<int>(canvas,12));
 }
 extern "C" void __fastcall VoiceShadow(P canvas, void *, char *text, int flags)
 {
-    // SubtitleLayer builds a soft outline from the foreground glyphs.
-    if (!display || !display->drawingVoice)
-        game<void(__thiscall *)(P,char *,int)>(0x4a75eb)(canvas, text, flags);
+    // The transparent plane generates the outline from glyph coverage.
+    if (!display || !display->narration.owner)
+        game<void(__thiscall *)(P,char *,int)>(0x4a75eb)(canvas,text,flags);
 }
 extern "C" void __fastcall VoiceText(P canvas, void *, char *text, int flags)
 {
-    auto draw = [&] { game<void(__thiscall *)(P,char *,int)>(0x4a75eb)(canvas, text, flags); };
-    if (!display || !display->drawingVoice) return draw();
-    // The voice window places its first baseline six pixels below its
-    // origin and advances 20 per line. Use the DVD four-line layout.
-    auto &x = at<int>(canvas, 0x4c), &y = at<int>(canvas, 0x50);
-    int oldX = x, oldY = y;
-    int line = (y - at<int>(display->travelVoice, 0x18) - 6) / 20;
-    x = 80;
-    y = 500 + std::clamp(line, 0, 3) * 15;
-    display->narration.paint([&](int j) { return canvasRow(canvas, j); }, draw);
-    x = oldX;
-    y = oldY;
+    auto draw = [&] { game<void(__thiscall *)(P,char *,int)>(0x4a75eb)(canvas,text,flags); };
+    if (!display || !display->narration.owner) return draw();
+    display->narration.line([&](int j) { return canvasRow(canvas,j); },draw,
+                            at<int>(canvas,0x4c),at<int>(canvas,0x50));
 }
 // MovieSequenceView used to erase the entire bottom band before drawing
 // a cue. During travel the panel can already be on that same canvas.

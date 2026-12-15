@@ -41,8 +41,14 @@ void slideTest(const std::filesystem::path &data)
     // the held picture. Transparent space must preserve both layers.
     d.held.assign(720*480,0xff221133);
     d.heldFit={true,false};
-    unsigned char voice[32]{};
-    d.travelVoice=voice;
+    unsigned char voice[40]{};
+    auto position=[&](int x,int y,int width,int height){
+        at<int>(voice,0x14)=x; at<int>(voice,0x18)=y;
+        at<int>(voice,0x1c)=x+width-1; at<int>(voice,0x20)=y+height-1;
+        require(d.narration.begin(voice,d.w,d.h),"caption geometry");
+    };
+    position(208,500,580,100);
+    require(d.narration.docked,"bottom voice alignment");
     d.narration.ink.assign(640*80,0);
     for (int y=10;y<20;++y)
         std::fill_n(d.narration.ink.data()+640*y+40,560,0xff00ff00);
@@ -62,6 +68,34 @@ void slideTest(const std::filesystem::path &data)
     require(pixels[930*1920+500]==0xff337711 && pixels[930*1920+1000]==0xff221133,
             "travel narration removal");
     puts("Travel voice over panel and held movie passed");
+    d.held.clear();
+    d.menu=true;
+    d.backdrop.assign(640*480,0xff441133);
+    for (auto box : {RECT{163,380,743,460}, RECT{273,5,793,110}, RECT{0,524,1067,600}})
+    {
+        position(box.left,box.top,box.right-box.left,box.bottom-box.top);
+        require(!d.narration.docked,"positioned speech window");
+        std::vector<Pixel> page(d.w*d.h,0x114488);
+        int x=box.left+8,y=box.top+6;
+        d.narration.line([&](int j){return page.data()+j*d.w;},[&]{
+            for (int j=y;j<y+10;++j) std::fill_n(page.data()+j*d.w+x,90,0xff00);
+        },x,y);
+        require(page==std::vector<Pixel>(d.w*d.h,0x114488),"speech paint preserves artwork");
+        auto render=[&]{
+            d.layer.assign(d.w*d.h,transparent);
+            d.composite();
+            return d.gpu.readback();
+        };
+        auto output=render();
+        int cx=std::max(20,x+32), cy=y+5;
+        auto sample=[&](int a,int b){return output[(b*1080/600)*1920+a*1920/d.w];};
+        require(sample(cx,cy)==0xff00ff00 && sample(box.left+200,cy)==0xff441133,
+                "transparent speech above title artwork");
+        require(d.narration.remove(voice),"speech clear");
+        output=render();
+        require(sample(cx,cy)!=0xff00ff00,"no stale speech");
+    }
+    puts("Research, room and full-width speech windows passed");
     puts("GRAPHIC8 panels and single widescreen surface passed");
 }
 void profileTest()

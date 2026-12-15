@@ -25,6 +25,12 @@ struct Rect
 {
     float x, y, w, h;
 };
+struct VoicePlane
+{
+    const Pixel *pixels = nullptr;
+    int x=0, y=0, w=0, h=0;
+    bool docked=false;
+};
 Rect fit(unsigned w, unsigned h, unsigned uiW, unsigned uiH);
 // One coordinate space for WinMan, camera, input and both CPU surfaces.
 // The art profile depends on height. Only fixed artwork has an intrinsic width.
@@ -95,6 +101,7 @@ struct Gpu
     float gammaPower = 1;
     unsigned clientW = 0, clientH = 0;
     bool anisotropic = false;
+    unsigned textW=0, textH=0;
     Rect output(unsigned w, unsigned h) const;
     bool trilinear = true, allowMSAA = true, software = false, cubicMovies = true, expandMovieRange = false;
     ComPtr<ID3D11SamplerState> repeat, clamp, pointRepeat, pointClamp, anisoRepeat, anisoClamp;
@@ -117,7 +124,7 @@ struct Gpu
     void compose(const Pixel *pixels, unsigned w, unsigned h, bool world, const MovieFit *movie = nullptr,
                  const Pixel *picture = nullptr, bool immediate = false, const Pixel *artwork = nullptr,
                  bool examine = false, bool puzzle = false, bool heldPuzzle = false, const Pixel *subtitles = nullptr,
-                 bool overUI = false);
+                 VoicePlane voice = {});
     std::vector<Pixel> readback();
 };
 } // namespace native
